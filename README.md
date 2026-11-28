@@ -3,8 +3,9 @@
 Do reservation activity and news coverage help explain or anticipate monthly visits to Yellowstone (YELL),
 Yosemite (YOSE), Grand Canyon (GRCA), Zion (ZION) and Great Smoky Mountains (GRSM)? This course project builds a
 lakehouse that brings these signals together. It tests each signal against a seasonality-only forecast of National
-Park Service (NPS) recreation visits for 2015–2025: 5 parks × 132 months = 660 park-months. The reservation signal
-has been tested; news coverage is next.
+Park Service (NPS) recreation visits for 2015–2025: 5 parks × 132 months = 660 park-months. Both signals
+have been tested: reservations lowered held-out error in 3 of 5 parks, and news coverage in 2 of 5, a
+descriptive result.
 
 The plan is in [`docs/Project_proposal.pdf`](docs/Project_proposal.pdf). This README describes the state of the
 project at mid-term, 2026-11-15.
@@ -22,6 +23,7 @@ project at mid-term, 2026-11-15.
 | Snowflake star schema | Built | `DIM_PARK`, `DIM_MONTH` and `FACT_PARK_MONTH`, loaded from `gold_park_month`; `FACT_PARK_MONTH_RESERVATIONS`, loaded from `gold_park_month_reservations`. All 11 checks of `05_checks_reservations.sql` pass, and a rerun of the MERGE changes 0 rows |
 | Week 8 test A1 (GDELT) | 3 of 4 conditions met | Precision is 34 of 100. Part 2, a pre-registered check of the URL rule on 200 fresh matches, is not met: P = 0.5022 against the bar 0.90, and all five parks are below the bar. 86 of the 200 rows, whose pages showed no text, count as 0. See [`a1_part2_result.md`](docs/week8/a1_part2_result.md) |
 | Week 8 test A2 (reservations) | Passed | Part 1: the load checks pass. Part 2: in a pre-registered forecast test, reservations lowered held-out error in 3 of 5 parks, the minimum the proposal set |
+| News forecast test | Descriptive, marked below the precision bar | A pre-registered test with A2's model and the news signal swapped in, run once on Databricks on 2026-11-28. News coverage of the month before lowered held-out error in 2 of 5 parks, YOSE (MAPE 8.08 against 8.19) and ZION (12.31 against 12.40); 3 were needed. The URL rule's precision P = 0.5022 is below the 0.90 bar, so the whole result is marked below the bar. See [`news_test_result.md`](docs/week8/news_test_result.md) |
 | Dashboard, scheduled job | Not built yet | See [Next steps](#next-steps) |
 | CI with GitHub Actions | Passing | `.github/workflows/ci.yml`, see [CI](#ci). Both jobs passed on GitHub in runs #1 to #3 (commits e8d79ec, 7288c47, 4017558) |
 
@@ -178,7 +180,8 @@ pass it, 40 per park, under rules committed before the sample was drawn. The rul
   showed the text, and they were set to 0 without being read; P counts them as 0. Without them, P is 0.9004 over the
   114 read rows, which are not a random subset of the sample. Neither number is the precision of the matches that
   pass the rule.
-- The news forecast test will mark its result below the bar, for the pooled precision and for all five parks.
+- The news forecast test marked its result below the bar, for the pooled precision and for all five parks
+  ([`news_test_result.md`](docs/week8/news_test_result.md)).
 
 **A2: reservations are usable leading signals.** Details are in
 [`docs/week8/a2_mysql_test.md`](docs/week8/a2_mysql_test.md), [`a2_part2_spec.md`](docs/week8/a2_part2_spec.md)
@@ -199,6 +202,17 @@ and [`a2_part2_result.md`](docs/week8/a2_part2_result.md).
     margin comes from July to September 2025, and YOSE's margin is 0.13 points.
   - A seasonal baseline with a post-2020 level (secondary check S6) has a lower MAPE than R in GRCA (11.93), YELL
     (7.92) and ZION (9.19).
+
+**News forecast test: descriptive, marked below the precision bar.** The rules are in
+[`news_test_spec.md`](docs/week8/news_test_spec.md) and the result in
+[`news_test_result.md`](docs/week8/news_test_result.md).
+- A2's test was run again with the news signal in place of reservations. R adjusts B by the park's URL-rule news
+  matches per million GKG records in the month before. 08 ran once on Databricks on 2026-11-28.
+- R has the lower MAPE in YOSE (8.08 against 8.19) and ZION (12.31 against 12.40), 2 of 5 parks; 3 were needed.
+  It does not in GRCA (17.54 against 16.39), GRSM (12.78 against 12.39) or YELL (17.18 against 16.97).
+- No news effect is more than twice its standard error. The margins in YOSE and ZION are 0.11 and 0.09 points.
+- The URL rule's precision P = 0.5022 is below 0.90, so the whole result and all five parks are marked below the
+  bar.
 
 ## Repository layout
 
@@ -298,6 +312,6 @@ The final deadline is December 11, 2026.
 | Week | Work |
 | --- | --- |
 | Nov 16–22 | Apply the URL rule to the matched URLs, which needs no rescan, and label a fresh sample to check its precision. Build GDELT Bronze, Silver and Gold tables: news per park-month |
-| Nov 23–29 | Add news coverage to the forecast comparison, as the proposal plans after the full scan. Count it as a share of all GKG records per month, because GDELT has no files from 2025-06-15 to 2025-07-01. Load the news fact into Snowflake (the reservation fact is loaded) |
+| Nov 23–29 | Done: news coverage, as a share of all GKG records per month, joined the forecast comparison (descriptive, 2 of 5 parks). Load the news fact into Snowflake (the reservation fact is loaded) |
 | Nov 30–Dec 6 | Run the notebooks as one Databricks Job, with data quality checks that fail the run. Build a dashboard on the star schema |
 | Dec 7–11 | The final report and presentation |
