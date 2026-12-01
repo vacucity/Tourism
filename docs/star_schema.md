@@ -7,7 +7,8 @@ from four Gold tables:
 - `gold_month_gkg` (132 rows) and `gold_park_month_news` (660 rows), both from `07_gdelt_news`, give
   `fact_month_gkg` and `fact_park_month_news`.
 
-The notebook is added; it has not been run on Databricks yet. Run it after `03_gold`, `05_reservations` and
+It ran on Databricks on 2026-12-01 with every gate passing
+([`star_runs/09_star_schema.html`](star_runs/09_star_schema.html)). Run it after `03_gold`, `05_reservations` and
 `07_gdelt_news`, with Run all. It runs in three steps:
 1. Build: each star table is first built as a temporary view, `stage_<table>`.
 2. Check: the gates (below) compare the views with the Gold tables. A failed gate stops the run before any table
@@ -24,7 +25,8 @@ Every table is replaced on each run, so a rerun gives the same tables.
 
 `databricks/notebooks/10_detail_star.py` adds the detail under these monthly tables: three dimensions and four
 facts at the finest grain of each source, and a park x day fact between them (see
-[Detail star](#detail-star-10_detail_star)). It is added and has not been run on Databricks yet. Run it after
+[Detail star](#detail-star-10_detail_star)). It ran on Databricks on 2026-12-01 with every gate passing. Run it
+after
 `09_star_schema`: 10 reads `dim_park`, `dim_month` and three monthly facts of 09, and a rerun of 09 drops the
 foreign keys of 10 that reference `dim_park`. The order is always 09, then 10.
 
@@ -248,7 +250,8 @@ visits, search interest, weather and holiday counts. Six planted faults each sto
 `databricks/notebooks/10_detail_star.py` adds seven tables to `workspace.nps_tourism`. Each source enters the
 warehouse at its finest real grain, and a park x day fact sits between the transactions and the months of 09.
 Visits stay monthly: the Park Service publishes them only by month. `dim_park` and `dim_month` of 09 are reused,
-and the six tables of 09 stay the top of the roll-up. The notebook is added; it has not been run on Databricks yet.
+and the six tables of 09 stay the top of the roll-up. It ran on Databricks on 2026-12-01 (see
+[On Databricks](#on-databricks)).
 
 It reads Silver and the published tables of 09:
 - `silver_reservations` (05) gives `dim_facility` and `fact_reservation`;
@@ -505,9 +508,24 @@ the git-ignored `data/work/detail_local/`, and the scratch files were deleted af
 When `silver_reservations` is an input, `tests/run_notebook_local.py` refuses its CSV or an `--out` folder outside
 `data/work/`.
 
+### On Databricks
+
+On 2026-12-01, 09 and then 10 ran on Databricks from the Git folder at commit 7b910d1, each with Run all. The
+exported cells equal the committed notebooks (23 of 23 and 37 of 37). The outputs are in `docs/star_runs/`.
+- 09: every gate passed in 228 s of cell time. The six tables were published (the first run: no table existed
+  before), and 49 column comments, 28 NOT NULL columns, 6 primary keys and 7 foreign keys were declared and read
+  back from `information_schema`, with `enforced = NO` for the keys.
+- 10: every gate passed in 394 s of cell time: row counts 4,748 / 96 / 90 / 7,537,757 / 636,731 / 403,694 /
+  20,090, keys and documented NULLs, 13 foreign keys without orphans, row rules, the UTC session, R1-R10 and the
+  totals. The seven tables were published with 67 column comments, 51 NOT NULL columns, 7 primary keys and 13
+  foreign keys, read back from `information_schema`.
+- `fact_park_day.csv` (20,090 rows, `docs/star_runs/fact_park_day.csv`) equals the full-scale recomputation of
+  `tests/check_detail_star.py compare-export`: 0 rows differ in each of the 8 measures, with the same NULL rows
+  (460 and 325) and the same sums.
+
 ### Testing before Databricks
 
-10 has not run on Databricks. On 2026-12-01 it was tested locally in three steps. The commands of steps 1 and 2 are
+Before that, on 2026-12-01, 10 was tested locally in three steps. The commands of steps 1 and 2 are
 in the README, under How to run; step 3 is described below.
 1. Tier 0, without Spark. `tests/check_detail_star.py expect` (DuckDB 2.0.0, pandas 2.2.3) recomputes the expected
    numbers of 10 at full scale from the private pull and `data/landing`. It writes the Silver rules of 02, 05 and 07
