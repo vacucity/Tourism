@@ -8,9 +8,9 @@ have been tested: reservations lowered held-out error in 3 of 5 parks, and news 
 descriptive result.
 
 The plan is in [`docs/Project_proposal.pdf`](docs/Project_proposal.pdf). This README describes the state of the
-project at mid-term, 2026-11-15.
+project on 2026-12-01.
 
-## Status at mid-term
+## Status
 
 | Part | Status | Details |
 | --- | --- | --- |
@@ -20,11 +20,13 @@ project at mid-term, 2026-11-15.
 | Reservations in MySQL (3NF) | Built | FY2015–FY2025: 7,586,234 reservations and 7,243,035 orders. The reconciliation difference is 0 in all 55 (fiscal year, park) rows |
 | Incremental extract, MySQL to Parquet | Built | One full pull of 7,586,234 rows. A second run found no new or changed rows |
 | Databricks Bronze, Silver and Gold | Built | Notebooks 00–06, run by hand from a Databricks Git folder |
-| Snowflake star schema | Built | `DIM_PARK`, `DIM_MONTH` and `FACT_PARK_MONTH`, loaded from `gold_park_month`; `FACT_PARK_MONTH_RESERVATIONS`, loaded from `gold_park_month_reservations`. All 11 checks of `05_checks_reservations.sql` pass, and a rerun of the MERGE changes 0 rows |
+| Star schema in Databricks | Notebook added, not yet run on Databricks | `09_star_schema` builds `dim_park`, `dim_month`, `fact_park_month`, `fact_park_month_reservations`, `fact_month_gkg` and `fact_park_month_news` from the Gold tables. Gates check the star before the tables are replaced and stop the run on a failure. A local PySpark run with `tests/run_notebook_local.py` passes every gate; its `gold_park_month` input is a stand-in with the real 660 keys and synthetic visits, search interest, weather and holiday counts |
+| Detail star in Databricks | Notebook added, not yet run on Databricks | `10_detail_star` adds the detail under the star: one row per reservation with a stay start date (7,537,757 of 7,586,234), per news match (636,731) and per GKG file (403,694), a park x day fact (20,090 rows) and three dimensions. Ten reconciliation gates must show that these add up to the monthly facts of 09 before anything is published. Tested locally: a check without Spark recomputed every expected number at full scale, and its roll-ups equal the committed exports; a local PySpark run of 09 then 10 on a sample passed every gate, and four planted faults each stopped such a run before 10 published. See [Detail star in Databricks](#detail-star-in-databricks) |
+| Snowflake star schema | History: the trial expired | `01`–`05` ran in Snowflake in November and passed: `DIM_PARK`, `DIM_MONTH` and `FACT_PARK_MONTH`, loaded from `gold_park_month`; `FACT_PARK_MONTH_RESERVATIONS`, loaded from `gold_park_month_reservations`. All 11 checks of `05_checks_reservations.sql` passed, and a rerun of the MERGE changed 0 rows. `06_load_news.sql` and `07_checks_news.sql` were written and emulated in DuckDB, never run in Snowflake. The scripts stay in `snowflake/` for reference |
 | Week 8 test A1 (GDELT) | 3 of 4 conditions met | Precision is 34 of 100. Part 2, a pre-registered check of the URL rule on 200 fresh matches, is not met: P = 0.5022 against the bar 0.90, and all five parks are below the bar. 86 of the 200 rows, whose pages showed no text, count as 0. See [`a1_part2_result.md`](docs/week8/a1_part2_result.md) |
 | Week 8 test A2 (reservations) | Passed | Part 1: the load checks pass. Part 2: in a pre-registered forecast test, reservations lowered held-out error in 3 of 5 parks, the minimum the proposal set |
 | News forecast test | Descriptive, marked below the precision bar | A pre-registered test with A2's model and the news signal swapped in, run once on Databricks on 2026-11-28. News coverage of the month before lowered held-out error in 2 of 5 parks, YOSE (MAPE 8.08 against 8.19) and ZION (12.31 against 12.40); 3 were needed. The URL rule's precision P = 0.5022 is below the 0.90 bar, so the whole result is marked below the bar. See [`news_test_result.md`](docs/week8/news_test_result.md) |
-| Dashboard, scheduled job | Not built yet | See [Next steps](#next-steps) |
+| Dashboard, scheduled job | Not built yet | Both will be built in Databricks, on the star schema of `09_star_schema`. See [Next steps](#next-steps) |
 | CI with GitHub Actions | Passing | `.github/workflows/ci.yml`, see [CI](#ci). Both jobs passed on GitHub in runs #1 to #3 (commits e8d79ec, 7288c47, 4017558) |
 
 ## Data
@@ -42,7 +44,8 @@ Data sources: news data from the GDELT Project (https://www.gdeltproject.org/). 
 Information Database (RIDB), Recreation.gov. Search interest from Google Trends (https://www.google.com/trends).
 
 Row-level reservations never enter git. They stay in MySQL, in the git-ignored `data/work/`, in the Databricks
-landing Volume and in the Bronze and Silver reservation tables. Only aggregates are committed: counts per park-month,
+landing Volume and in the Bronze and Silver reservation tables; `10_detail_star` adds `fact_reservation`, one row per
+reservation with a stay start date, which stays in the workspace and is never exported. Only aggregates are committed: counts per park-month,
 campground-month and (fiscal year, park), NPS visits, model coefficients, forecasts, errors and check outputs.
 
 ## Architecture as built
@@ -62,15 +65,23 @@ flowchart LR
   G2 --> L
   L -->|00_setup| V["Databricks landing Volume"]
   R3 -->|upload by hand| V
-  V -->|01 / 05, GDELT not read yet| B["Bronze"] -->|02 / 05| S["Silver"] -->|03 / 05| GD["Gold"]
-  GD -->|06| T["A2 forecast test"]
-  GD -->|04: CSV, upload by hand| SF["Snowflake star schema"]
+  V -->|01 / 05 / 07| B["Bronze"] -->|02 / 05 / 07| S["Silver"] -->|03 / 05 / 07| GD["Gold"]
+  GD -->|06 / 08| T["Forecast tests:<br/>A2, news"]
+  GD -->|09, not yet run| ST["Star schema in Databricks:<br/>dim_park, dim_month, 4 facts"]
+  S -->|10, not yet run| DS["Detail star in Databricks:<br/>3 dimensions, 4 facts"]
+  ST -->|10| DS
+  ST -.->|planned| D["Dashboard and Job<br/>(Databricks)"]
+  DS -.->|planned| D
+  GD -.->|04 / 05: CSV, upload by hand,<br/>November 2026| SF["Snowflake star schema<br/>(trial expired)"]
 ```
 
-The numbers on the arrows are the Databricks notebooks, `00_setup` to `06_forecast_test`.
+The numbers on the arrows are the Databricks notebooks, `00_setup` to `10_detail_star`. Dotted arrows are planned
+work and history.
 
 How the build differs from the proposal:
-- **Gold to Snowflake** goes as one CSV file, downloaded and uploaded by hand, not as a Parquet load.
+- **The star schema is in Databricks**, built from the Gold tables by `09_star_schema`. It was first built in
+  Snowflake, from Gold exported as CSV files (`gold_park_month.csv`, `gold_park_month_reservations.csv`) and
+  uploaded by hand rather than loaded as Parquet, until the Snowflake trial expired.
 - **The reservation watermark** is the reservation key for new rows, plus `updated_at` for changed rows, not the
   order time. A later fiscal-year file adds older orders, so order time cannot mark what is new.
 - **The GDELT filter** is a resumable batch scan of the whole archive, not a stream of new 15-minute files.
@@ -132,10 +143,87 @@ The notebooks run in order from a Databricks Git folder of this repo, in catalog
 | `04_export_gold` | `gold_park_month.csv` in the `exports` Volume, checked by reading it back |
 | `05_reservations` | `bronze_ridb_reservations`, `silver_reservations` (7,586,234 rows), `gold_facility_month_reservations` and `gold_park_month_reservations` (660 rows), with row-count gates against the manifest |
 | `06_forecast_test` | The A2 part 2 test: `a2_forecast_summary` (65 rows) and `a2_forecast_monthly` (645 rows) |
+| `07_gdelt_news` | `bronze_gdelt_*`, `silver_gdelt_*`, `gold_month_gkg` (132 rows) and `gold_park_month_news` (660 rows), from the GDELT exports |
+| `08_news_test` | The news forecast test, run once: `news_forecast_summary` (55 rows) and `news_forecast_monthly` (645 rows) |
+| `09_star_schema` | The star schema: `dim_park`, `dim_month`, `fact_park_month`, `fact_park_month_reservations`, `fact_month_gkg` and `fact_park_month_news`. Added, not yet run on Databricks |
+| `10_detail_star` | The detail under the star: `dim_date`, `dim_time_of_day`, `dim_facility`, `fact_reservation`, `fact_news_match`, `fact_gkg_file` and `fact_park_day`, and the export `fact_park_day.csv`. Added, not yet run on Databricks |
 
-05 and 06 need the private reservation pull, uploaded by hand to `landing/ridb_reservations/`.
+05 and 06 need the private reservation pull, uploaded by hand to `landing/ridb_reservations/`. 09 needs the Gold
+tables of 03, 05 and 07. 10 needs the Silver tables of 02, 05 and 07 and the tables of 09.
 
-### Snowflake star schema
+### Star schema in Databricks
+`databricks/notebooks/09_star_schema.py` builds the star schema in `workspace.nps_tourism` from four Gold tables. The
+notebook is added; it has not been run on Databricks yet.
+- `dim_park` (5 rows) and `dim_month` (132 rows) come from `gold_park_month`. `park_key` is the rank of `park_code`
+  in alphabetical order, so a rerun gives every park the same key.
+- `fact_park_month` (660 rows) holds the visit, search and weather measures of `gold_park_month`.
+- `fact_park_month_reservations` (660 rows) holds the reservation counts of `gold_park_month_reservations`.
+- `fact_month_gkg` (132 rows) holds the GKG files and records of each month from `gold_month_gkg`: the denominator
+  of the news shares. `fact_park_month_news` (660 rows) holds the news counts and shares of `gold_park_month_news`.
+  The shares sum over parks within one month only. Over several months, divide the summed count by the `records`
+  of `fact_month_gkg` summed over the months once, not once per park.
+- Build, check, publish: the star is first built as temporary views. Gates compare the views with the Gold tables
+  of the same run and stop the run on a failure, before any table is replaced: row counts, unique keys, no orphan
+  keys, 1:1 keys between the facts, `month_name` and `quarter` consistent with `month`, every value equal to Gold
+  (`EXCEPT ALL` both ways returns 0 rows; on a difference the gate names the columns that differ), and equal totals.
+  A failed gate leaves the tables of the previous run as they were. After every gate has passed, the six tables
+  are replaced from the views and checked against them; the Gold tables must not change during the run. Then the
+  notebook declares column comments with the additivity of each measure, NOT NULL columns, and PRIMARY KEY and
+  FOREIGN KEY constraints in Unity Catalog. Unity Catalog does not enforce the primary and foreign keys; the gates
+  test them.
+- A local run on PySpark with `tests/run_notebook_local.py --all-columns` passes every gate and the publish check.
+  There every table is a temporary view and the Unity Catalog statements are skipped. The inputs are the committed
+  reservation and news CSVs and a `gold_park_month` stand-in with the real 660 keys and synthetic visits, search
+  interest, weather and holiday counts: no 24-column export of `gold_park_month` is committed. Six planted faults
+  each stop the run. A park with two names, an unknown park, an orphan month in the reservations, NULL
+  `camping_otb` values turned into 0, and month names written in full (`January`) stop it at a gate, before the
+  publish step. A publish step that leaves out a park stops it at the publish check.
+
+### Detail star in Databricks
+`databricks/notebooks/10_detail_star.py` adds the detail under the monthly star: each source at its finest real
+grain, and a park x day fact between the transactions and the months. Visits stay monthly, because the Park Service
+publishes them only by month. The notebook is added; it has not been run on Databricks yet. Run it after
+`09_star_schema`, always in that order.
+- Dimensions: `dim_date` (one row per day, 2014-01-01..2026-12-31: 4,748 days, with the federal holidays of
+  `silver_holidays`), `dim_time_of_day` (96 UTC quarter-hours) and `dim_facility` (90 Recreation.gov facilities).
+  `dim_park` and `dim_month` of 09 are reused.
+- Atomic facts: `fact_reservation`, one row per reservation with a stay start date (7,537,757 of the 7,586,234 Silver
+  rows; the 48,477 without one stay in Silver, as in Gold); `fact_news_match`, one row per (GKG record, URL, park)
+  (636,731); `fact_gkg_file`, one row per 15-minute GKG file (403,694), which records the 735,225,688-record,
+  9.06 TB scan.
+- `fact_park_day`: one row per park x day of the 132 months (20,090), with the five monthly reservation counts by
+  stay start day, the camping site-nights (6,120,109 over 2015-01-01..2025-09-30) and the two news counts.
+- The grain ladder is transaction or 15-minute file -> park x day -> park x month. Before the reconciliation gates
+  run the column, row-count, key and NULL, orphan, row-rule and time-zone gates (the first four as in 09). Then ten
+  reconciliation gates must pass before anything is published: every Silver row is accounted for, each atomic fact
+  joined back to its dimensions gives its Silver rows in the Silver columns it keeps (`EXCEPT ALL` both ways returns
+  0 rows; for `fact_reservation`, the rows with a stay start date), the atomic facts and the days sum exactly to
+  `fact_park_month_reservations`, `fact_park_month_news` and `fact_month_gkg` of 09, the site-nights equal a count from
+  the stay dates, per GKG file the matches equal the audit, and the days of `dim_date` sum to the calendar columns of
+  `dim_month`.
+- `fact_reservation` is row level and private, like `silver_reservations`: it is never exported or displayed, and
+  dashboard datasets on it must be `GROUP BY` queries. The only file 10 writes is `fact_park_day.csv`, park x day
+  counts.
+- Tested locally on 2026-12-01, not on Databricks:
+  - `tests/check_detail_star.py expect` (DuckDB, no Spark) recomputed the expected numbers of 10 at full scale from
+    the private pull and `data/landing`, with the Silver rules of 02, 05 and 07 written again. All 54 values that
+    the design measured came out the same, among them the row counts above. Its roll-ups equal the committed
+    exports `gold_park_month_reservations.csv`, `gold_month_gkg.csv` and `gold_park_month_news.csv` in every row.
+  - One local PySpark run of 09 then 10 on a consistent sample passed every gate of both notebooks and both publish
+    checks, and wrote `fact_park_day.csv`, which equals the recomputation from the sample. The sample: 1% of the
+    reservations plus every open-ended camping stay, 5% of the GKG files plus every file that is not ok, and their
+    matches; three Gold inputs of 09 recomputed from the sample, and a `gold_park_month` stand-in with the real keys
+    and synthetic visits.
+  - Four planted faults each stopped a local run before the publish step of 10: a facility with rows in two parks
+    and a `fact_park_day` without the day 2024-02-29 at the row-count gate, a match whose GKG file is missing from
+    `silver_gdelt_files` at R8, and a `fact_gkg_file` with `scan_seconds` rounded at the R9 round trip.
+- The model, the gates, the tests and how to aggregate each measure are in
+  [`docs/star_schema.md`](docs/star_schema.md#detail-star-10_detail_star).
+
+### Snowflake star schema (history)
+The star schema was first built in Snowflake. After the Snowflake trial expired, the star schema moved to
+Databricks; the scripts stay in `snowflake/` for reference. `01`–`05` were run in Snowflake in November and passed.
+`06_load_news.sql` and `07_checks_news.sql` were written and emulated in DuckDB, but never run in Snowflake.
 - `snowflake/01_setup.sql` creates warehouse `CLASS_WH`, database `NPS_TOURISM`, schemas `STAGING` and `DW`, a CSV
   file format and a stage.
 - `snowflake/02_load_star.sql` copies the Gold CSV into staging and MERGEs it into the star. Rerunning it with the
@@ -148,8 +236,18 @@ The notebooks run in order from a Databricks Git folder of this repo, in catalog
 - `snowflake/04_load_reservations.sql` loads `gold_park_month_reservations.csv` into a second fact,
   `FACT_PARK_MONTH_RESERVATIONS`, at the same park x month grain. `05_checks_reservations.sql` is read-only: 11
   PASS/FAIL checks, a column-by-column comparison with staging, totals, and a query across the two facts.
+- `snowflake/06_load_news.sql` loads `gold_month_gkg.csv` and `gold_park_month_news.csv` (exported by
+  `07_gdelt_news`) into two more facts. `07_checks_news.sql` is read-only: 24 PASS/FAIL checks, a column-by-column
+  comparison with staging for both facts, totals against the CSVs, and two business queries. Both were emulated in
+  DuckDB and never run in Snowflake.
+  - `FACT_MONTH_GKG` has one row per month: GKG files listed and scanned, 15-minute slots, coverage and records, the
+    denominator of the news shares.
+  - `FACT_PARK_MONTH_NEWS` has one row per park and month: all matches, URL-rule matches, and both per million GKG
+    records of the month. The shares sum over parks within one month only. Over several months, divide the summed
+    count by the `records` of `FACT_MONTH_GKG` summed over the months once, not once per park.
 
-The model is in [`docs/star_schema.md`](docs/star_schema.md).
+The model, the differences between the Databricks and Snowflake builds, and how a dashboard should aggregate each
+measure are in [`docs/star_schema.md`](docs/star_schema.md).
 
 ## Week 8 tests
 
@@ -219,11 +317,12 @@ and [`a2_part2_result.md`](docs/week8/a2_part2_result.md).
 ```
 data/landing/            raw feed files and GDELT exports, one pull_date= folder per pull (committed)
 data/work/               private local data: RIDB zips, Parquet pulls, GDELT scan database (git-ignored)
-databricks/notebooks/    00_setup ... 06_forecast_test
+databricks/notebooks/    00_setup ... 10_detail_star
 docs/                    proposal, GDELT runbook, star schema, Week 8 test results (docs/week8),
                          superseded proposal drafts (docs/archive)
 mysql/                   01_schema.sql, 02_checks.sql
-snowflake/               01_setup.sql, 02_load_star.sql, 03_checks.sql, 04_load_reservations.sql, 05_checks_reservations.sql
+snowflake/               01_setup.sql, 02_load_star.sql, 03_checks.sql, 04_load_reservations.sql, 05_checks_reservations.sql,
+                         06_load_news.sql, 07_checks_news.sql (history, kept for reference)
 src/ingest/              feed scripts, GDELT scan worker, RIDB downloader
 src/                     load_mysql.py, extract_reservations.py, a2_forecast.py
 ```
@@ -271,13 +370,48 @@ Databricks:
 2. Run `00_setup`, `01_bronze`, `02_silver`, `03_gold` and `04_export_gold` in order, each with Run all.
 3. For the reservation tables, upload a `pull_date=` folder from `data/work/landing/ridb_reservations/` to
    `/Volumes/workspace/nps_tourism/landing/ridb_reservations/`. Then run `05_reservations` and `06_forecast_test`.
+4. Run `07_gdelt_news` for the GDELT tables. `08_news_test` runs once, as `docs/week8/news_test_spec.md` sets; it
+   ran on 2026-11-28.
+5. Run `09_star_schema` with Run all, after `03_gold`, `05_reservations` and `07_gdelt_news`.
+6. Run `10_detail_star` with Run all, after `09_star_schema`. Rerun it after every rerun of 09: 09 drops the foreign
+   keys of 10 that reference `dim_park`. Download `fact_park_day.csv` from the `exports` Volume and compare it with
+   the recomputation (the last cell of 10 gives the command, `tests/check_detail_star.py compare-export`).
 
-Snowflake:
+`09_star_schema` also runs on local PySpark, with every table as a temporary view and the Unity Catalog statements
+skipped. It needs Java 17 or 21 (`JAVA_HOME`) and runs from the repository root. `gold_park_month` must be a CSV
+with all 24 columns, such as the `gold_park_month.csv` that `04_export_gold` writes:
+
+```
+uv run --no-project --python 3.12 --with pyspark==4.3.0 --with pandas==2.2.3 --with numpy==2.1.3 python -I tests/run_notebook_local.py --notebook databricks/notebooks/09_star_schema.py --all-columns --table gold_park_month=<folder>/gold_park_month.csv --table gold_park_month_reservations=docs/week8/a2_inputs/gold_park_month_reservations.csv --table gold_month_gkg=docs/week8/news_inputs/gold_month_gkg.csv --table gold_park_month_news=docs/week8/news_inputs/gold_park_month_news.csv --out <scratch folder>
+```
+
+`10_detail_star` reads the private reservation pull, so it is tested locally in two steps, from the repository root,
+before it runs on Databricks. `tests/check_detail_star.py expect` needs no Spark: it recomputes every expected number
+of 10 at full scale from `data/work/landing/ridb_reservations/` and `data/landing`, and compares the roll-ups with the
+committed exports; its last line must be `RESULT: every roll-up equals the committed exports`. `sample` writes a
+consistent sample as CSV stand-ins, and the local run executes 09 then 10 on it in one Spark session. The sample and
+Spark's scratch files hold reservation rows, so both scripts refuse a folder outside the git-ignored `data/work/`;
+delete `<run>/spark_tmp` after the run:
+
+```
+uv run --no-project --python 3.12 --with duckdb==2.0.0 --with pandas==2.2.3 --with numpy==2.1.3 python -I tests/check_detail_star.py expect
+uv run --no-project --python 3.12 --with duckdb==2.0.0 --with pandas==2.2.3 --with numpy==2.1.3 python -I tests/check_detail_star.py sample --out-dir data/work/detail_local/sample
+uv run --no-project --python 3.12 --with pyspark==4.3.0 --with pandas==2.2.3 --with numpy==2.1.3 python -I tests/run_notebook_local.py --notebook databricks/notebooks/09_star_schema.py --notebook databricks/notebooks/10_detail_star.py --all-columns --table silver_reservations=data/work/detail_local/sample/silver_reservations.csv --table silver_gdelt_matches=data/work/detail_local/sample/silver_gdelt_matches.csv --table silver_gdelt_files=data/work/detail_local/sample/silver_gdelt_files.csv --table silver_holidays=data/work/detail_local/sample/silver_holidays.csv --table gold_park_month=data/work/detail_local/sample/gold_park_month.csv --table gold_park_month_reservations=data/work/detail_local/sample/gold_park_month_reservations.csv --table gold_month_gkg=data/work/detail_local/sample/gold_month_gkg.csv --table gold_park_month_news=data/work/detail_local/sample/gold_park_month_news.csv --out data/work/detail_local/<run>
+uv run --no-project --python 3.12 --with duckdb==2.0.0 --with pandas==2.2.3 --with numpy==2.1.3 python -I tests/check_detail_star.py compare-export --export data/work/detail_local/<run>/exports/fact_park_day.csv --sample-dir data/work/detail_local/sample
+```
+
+After 10 has run on Databricks, `compare-export --export <folder>/fact_park_day.csv`, without `--sample-dir`,
+compares the downloaded file with the recomputation at full scale.
+
+Snowflake (history: the trial expired; the steps are kept for reference):
 1. Run `snowflake/01_setup.sql` in a Snowsight worksheet.
 2. Upload `gold_park_month.csv` from the Databricks `exports` Volume to `NPS_TOURISM.STAGING.NPS_STAGE`.
 3. Run `02_load_star.sql`, then `03_checks.sql`, one statement at a time.
 4. Upload `docs/week8/a2_inputs/gold_park_month_reservations.csv` to the same stage, then run
    `04_load_reservations.sql` and `05_checks_reservations.sql`, one statement at a time.
+5. Upload `docs/week8/news_inputs/gold_month_gkg.csv` and `docs/week8/news_inputs/gold_park_month_news.csv` to the
+   same stage, then run `06_load_news.sql` and `07_checks_news.sql`, one statement at a time. 06 needs the
+   dimensions loaded by `02_load_star.sql`. This step was never run in Snowflake.
 
 The A2 part 2 test can be rerun without the private data, from the committed aggregates:
 
@@ -302,6 +436,9 @@ files: no secrets, no private data, and no network beyond installing Python, Jav
 - `notebook-07-local`, Java 21 with PySpark 4.3.0: runs `07_gdelt_news` on local Spark with
   `tests/run_notebook_local.py`, then checks its two exports with `tests/check_gdelt_gold.py`.
 
+CI compiles `10_detail_star.py` and `tests/check_detail_star.py` but runs neither: both need the private reservation
+pull.
+
 To see the results, open the repository on GitHub and click the **Actions** tab, then the **CI** workflow. Each run
 lists both jobs, with the log of every step. A pull request shows the same jobs under its checks.
 
@@ -311,7 +448,7 @@ The final deadline is December 11, 2026.
 
 | Week | Work |
 | --- | --- |
-| Nov 16–22 | Apply the URL rule to the matched URLs, which needs no rescan, and label a fresh sample to check its precision. Build GDELT Bronze, Silver and Gold tables: news per park-month |
-| Nov 23–29 | Done: news coverage, as a share of all GKG records per month, joined the forecast comparison (descriptive, 2 of 5 parks). Load the news fact into Snowflake (the reservation fact is loaded) |
-| Nov 30–Dec 6 | Run the notebooks as one Databricks Job, with data quality checks that fail the run. Build a dashboard on the star schema |
+| Nov 16–22 | Done: the URL rule applied to the matched URLs without a rescan, and a fresh sample labelled to check its precision (A1 part 2, not met). GDELT Bronze, Silver and Gold tables built: news per park-month |
+| Nov 23–29 | Done: news coverage, as a share of all GKG records per month, joined the forecast comparison (descriptive, 2 of 5 parks). News fact scripts written for Snowflake (`06_load_news.sql`, `07_checks_news.sql`) and emulated in DuckDB, never run in Snowflake. The Snowflake trial expired, so the star schema moved to Databricks: `09_star_schema` added, not yet run on Databricks |
+| Nov 30–Dec 6 | Run `09_star_schema`, then `10_detail_star`, on Databricks, and compare `fact_park_day.csv` with `tests/check_detail_star.py compare-export`. Run the notebooks as one Databricks Job, with the notebook gates as data quality checks that fail the run. Build a Databricks dashboard on the star schema |
 | Dec 7–11 | The final report and presentation |

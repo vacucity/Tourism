@@ -1,22 +1,29 @@
 """Run a Databricks notebook (.py source format) cell by cell on local PySpark, for tests and CI.
 
-Written for databricks/notebooks/07_gdelt_news.py and 08_news_test.py. The notebook's own code runs; only what local
-Spark cannot do is replaced:
+Written for databricks/notebooks/07_gdelt_news.py, 08_news_test.py, 09_star_schema.py and 10_detail_star.py. The
+notebook's own code runs; only what local Spark cannot do is replaced:
 - %md cells are skipped. %sql cells are split into statements and run with spark.sql(). Python cells run with exec(),
   in order, in one namespace, as on Databricks.
+- --notebook can be given more than once (for 09 then 10): the notebooks run in that order in one SparkSession, each
+  in a fresh namespace, as separate notebooks attached to one cluster are. The temporary views that one notebook
+  creates (its "tables") stay in the session for the next. The run stops at the first cell that fails.
 - Local Spark has no Unity Catalog and no Delta, so every table becomes a temporary view of the session:
   - DataFrameWriter.saveAsTable(name)                       -> DataFrame.createOrReplaceTempView(name)
   - CREATE OR REPLACE TABLE <name> COMMENT '<text>' AS <query> -> CREATE OR REPLACE TEMP VIEW <name> AS <query>
   - USE ..., CREATE SCHEMA ... and CREATE VOLUME ...         -> skipped
   - SELECT ... and WITH ... queries                          -> run unchanged
+  - CREATE OR REPLACE TEMP VIEW <name> AS <query> (09's views) -> run unchanged
   Every statement, from a %sql cell or from spark.sql() in a Python cell, must have one of these forms. Any other
   statement stops the run, so nothing else is rewritten without notice.
 - Stand-ins: dbutils.fs.ls() lists a local folder; display() shows nothing and is counted.
 - On Windows only: Hadoop cannot list a local folder without its native library (hadoop.dll, not installed), so
   DataFrameReader.csv(<folder>) reads the files of the folder instead, with basePath = the folder. Spark reads the
   same files and still finds the pull_date= partition column. On Linux (CI) the folder is read as it is.
-- LANDING, EXPORTS and TEST_FLAGS are defined before the first cell: the repository's data/landing, <out>/exports
-  and True with --test-flags (else False). With --flags, FLAGS (the precision flags that 08 reads) is defined too.
+- LANDING, EXPORTS, TEST_FLAGS and LOCAL are defined before the first cell: the repository's data/landing,
+  <out>/exports, True with --test-flags (else False), and True. With --flags, FLAGS (the precision flags that 08
+  reads) is defined too. 09 and 10 read LOCAL and then skip the statements that only Unity Catalog runs (dropping
+  and declaring PRIMARY KEY and FOREIGN KEY constraints, column comments, NOT NULL, the information_schema
+  read-back); 07 and 08 do not read it. 10 writes its export to EXPORTS, as 07 does.
 - gold_park_month (03_gold builds it on Databricks) is a view of its 660 keys and month_start, read from
   docs/week8/a2_inputs/a2_inputs_park_month.csv with usecols, so the visitors column is never loaded. The keys must
   be the 5 parks x 2015-01..2025-12 grid that this script builds. That is all 07 reads from it.
@@ -24,6 +31,14 @@ Spark cannot do is replaced:
   types of STAND_INS. For 08: gold_park_month (it then replaces the keys view), gold_park_month_news and
   gold_park_month_reservations. The view holds exactly the rows of the file, so a test can leave a row out. A file
   whose header names a column twice is refused.
+- --all-columns (for 09 and 10): the --table views hold every column of the Databricks table, with the types of
+  ALL_COLUMNS, and gold_month_gkg can be given too. For 09: gold_park_month (all 24 columns),
+  gold_park_month_reservations, gold_month_gkg and gold_park_month_news. For 10 also the four Silver tables it
+  reads: silver_reservations, silver_gdelt_matches, silver_gdelt_files and silver_holidays (tests/check_detail_star.py
+  sample writes all eight). Without it the views are as above.
+- Private data: silver_reservations is row level (RIDB terms: aggregates only). When it is given with --table, the
+  CSV file and --out must both lie in <this repository>/data/work, the git-ignored folder, because Spark's scratch
+  files under --out then hold its rows; otherwise the run is refused. Delete <out>/spark_tmp after the run.
 - No peek: no held-out news error is computed with real visits before the A1 part 2 result is committed. Before
   Spark starts, every visitors value from 2024-01 in a --table gold_park_month file is compared with the committed
   real value in docs/week8/a2_inputs/a2_inputs_park_month.csv, for equality only: only the count of equal values
@@ -45,6 +60,12 @@ From the repository root, with Java 17 or 21 (JAVA_HOME):
   uv run ... python -I tests/run_notebook_local.py --notebook databricks/notebooks/08_news_test.py \\
       --table gold_park_month=<csv with synthetic visits from 2024-01> --table gold_park_month_news=<csv> \\
       --table gold_park_month_reservations=<csv> --flags <test flags json> --test-flags --out <scratch folder>
+  uv run ... python -I tests/run_notebook_local.py --notebook databricks/notebooks/09_star_schema.py --all-columns \\
+      --table gold_park_month=<csv with all 24 columns> --table gold_park_month_reservations=<csv> \\
+      --table gold_month_gkg=<csv> --table gold_park_month_news=<csv> --out <scratch folder>
+  uv run ... python -I tests/run_notebook_local.py --notebook databricks/notebooks/09_star_schema.py \\
+      --notebook databricks/notebooks/10_detail_star.py --all-columns --table <name>=<csv> (the eight tables that
+      tests/check_detail_star.py sample writes to data/work/detail_local/<folder>) --out data/work/detail_local/<run>
 The exports and Spark's scratch files go under --out. Exit code 0 when every cell ran, 1 otherwise (also when the
 run is refused).
 """
@@ -57,7 +78,8 @@ import sys
 import time
 import traceback
 from collections import Counter, namedtuple
-from datetime import date
+from datetime import date, datetime
+from decimal import Decimal
 from pathlib import Path
 
 import pandas as pd
@@ -80,6 +102,7 @@ CREATE_SCHEMA_OR_VOLUME = re.compile(r"CREATE\s+(SCHEMA|VOLUME)\s", re.I)
 # The COMMENT text is one literal without quotes or backslashes, so the pattern cannot end inside it
 CREATE_TABLE_AS = re.compile(rf"CREATE\s+OR\s+REPLACE\s+TABLE\s+({NAME})\s+COMMENT\s+'[^'\\]*'\s+AS\s", re.I)
 QUERY = re.compile(r"(SELECT|WITH)\s", re.I)
+CREATE_TEMP_VIEW = re.compile(rf"CREATE\s+OR\s+REPLACE\s+TEMP\s+VIEW\s+{NAME}\s+AS\s", re.I)
 
 # --table stand-ins: the columns that the notebooks read, with the types of the Databricks tables
 STAND_INS = {
@@ -89,6 +112,39 @@ STAND_INS = {
     "gold_park_month_reservations": "park_code STRING, month_key INT, month_start DATE, otb_complete INT, "
                                     "camping_otb BIGINT",
 }
+# --all-columns stand-ins: every column of the Databricks tables, in order, for 09_star_schema, which copies them all
+ALL_COLUMNS = {
+    "gold_park_month": "park_code STRING, park_name STRING, states STRING, year INT, month INT, month_key INT, "
+                       "month_seq INT, month_start DATE, visitors BIGINT, visitors_last_year BIGINT, "
+                       "yoy_change_pct DOUBLE, visitors_12m BIGINT, share_of_year DOUBLE, search_index INT, "
+                       "tavg_f DOUBLE, tmax_f DOUBLE, tmin_f DOUBLE, prcp_in DOUBLE, snow_in DOUBLE, "
+                       "used_backup_station INT, holiday_count BIGINT, three_day_weekend_count BIGINT, "
+                       "weekend_days INT, days_in_month INT",
+    "gold_park_month_news": STAND_INS["gold_park_month_news"],
+    "gold_park_month_reservations": "park_code STRING, month_key INT, month_start DATE, otb_complete INT, "
+                                    "camping_otb BIGINT, camping_stays BIGINT, camping_paid0_stays BIGINT, "
+                                    "all_otb BIGINT, all_stays BIGINT",
+    "gold_month_gkg": "month_key INT, month_start DATE, files_listed BIGINT, files_ok BIGINT, slots INT, "
+                      "coverage DOUBLE, records BIGINT",
+    # The Silver tables of 05, 07 and 02 that 10_detail_star reads. TIMESTAMP values carry their offset (+00:00).
+    "silver_reservations": "reservation_key BIGINT, fiscal_year INT, park_code STRING, facility_id STRING, "
+                           "facility_name STRING, product_id STRING, use_type STRING, inventory_type STRING, "
+                           "start_date DATE, end_date DATE, number_of_people INT, total_paid DECIMAL(10,2), "
+                           "ordered_at TIMESTAMP, ordered_date_utc DATE, family STRING, updated_at TIMESTAMP, "
+                           "order_updated_at TIMESTAMP, pull_date DATE, _source_file STRING",
+    "silver_gdelt_matches": "record_id STRING, file_ts STRING, file_day DATE, month_key INT, park_code STRING, "
+                            "matched_fields STRING, source STRING, url STRING, url_path STRING, url_rule INT, "
+                            "tone DOUBLE, themes STRING, shard STRING, pull_date DATE",
+    "silver_gdelt_files": "file_ts STRING, file_day DATE, month_key INT, url STRING, expected_bytes BIGINT, "
+                          "downloaded_bytes BIGINT, decompressed_bytes BIGINT, md5_ok INT, rows_read BIGINT, "
+                          "malformed_rows BIGINT, matched_rows BIGINT, status STRING, error STRING, seconds DOUBLE, "
+                          "processed_at STRING, shard STRING, pull_date DATE",
+    "silver_holidays": "holiday_date DATE, holiday_name STRING, year INT, month INT, month_key INT, day_of_week INT, "
+                       "weekday_name STRING, three_day_weekend INT, weekday_listed STRING, schedule_year INT",
+}
+# Row-level private tables: their CSV and --out must lie in data/work (git-ignored)
+PRIVATE_TABLES = {"silver_reservations"}
+WORK = ROOT / "data" / "work"
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -182,6 +238,9 @@ class Rewriter:
         if QUERY.match(text):
             self.forms["SELECT/WITH query: unchanged"] += 1
             return text
+        if CREATE_TEMP_VIEW.match(text):
+            self.forms["CREATE OR REPLACE TEMP VIEW ... AS: unchanged"] += 1
+            return text
         raise AssertionError(f"unknown statement form, not run: {text[:200]!r}")
 
 
@@ -248,18 +307,30 @@ def stand_in_text(path: Path, columns: list[str]) -> pd.DataFrame:
     return pd.read_csv(path, usecols=columns, dtype=str, keep_default_na=False)
 
 
-def table_stand_in(session, name: str, path: Path) -> None:
-    """A view of one Gold table from a CSV file, with the columns and types of STAND_INS[name].
+def aware_timestamp(text: str) -> datetime:
+    """A TIMESTAMP value of a stand-in: ISO 8601 with its offset. A value without one is refused, because PySpark
+    would read it in the local time zone of this computer."""
+    value = datetime.fromisoformat(text)
+    assert value.tzinfo is not None, f"TIMESTAMP {text!r} has no offset such as +00:00"
+    return value
+
+
+def table_stand_in(session, name: str, path: Path, schemas: dict = STAND_INS) -> None:
+    """A view of one Gold table from a CSV file, with the columns and types of schemas[name] (STAND_INS, or
+    ALL_COLUMNS with --all-columns).
 
     The file is read as text; an empty field is NULL. Whole numbers must be written without '.0', and a DOUBLE is
-    parsed with float(), which gives back exactly the double that pandas wrote."""
-    assert name in STAND_INS, f"--table {name}: no stand-in schema; known tables: {sorted(STAND_INS)}"
-    fields = [field.split() for field in STAND_INS[name].split(", ")]
+    parsed with float(), which gives back exactly the double that pandas wrote. A DECIMAL is parsed with Decimal; a
+    TIMESTAMP must carry its offset (2024-01-15T14:03:27.123456+00:00), so it names one instant whatever the time
+    zone of this computer."""
+    assert name in schemas, f"--table {name}: no stand-in schema; known tables: {sorted(schemas)}"
+    fields = [field.split() for field in schemas[name].split(", ")]
     text = stand_in_text(path, [c for c, _ in fields])
-    parse = {"STRING": str, "INT": int, "BIGINT": int, "DOUBLE": float, "DATE": date.fromisoformat}
+    parse = {"STRING": str, "INT": int, "BIGINT": int, "DOUBLE": float, "DATE": date.fromisoformat,
+             "DECIMAL(10,2)": Decimal, "TIMESTAMP": aware_timestamp}
     rows = [tuple(None if value == "" else parse[kind](value) for value, (_, kind) in zip(row, fields))
             for row in text[[c for c, _ in fields]].itertuples(index=False, name=None)]
-    session.createDataFrame(rows, STAND_INS[name]).createOrReplaceTempView(name)
+    session.createDataFrame(rows, schemas[name]).createOrReplaceTempView(name)
     print(f"{name} stand-in: {len(rows)} rows ({', '.join(c for c, _ in fields)}) from {path}")
 
 
@@ -338,14 +409,35 @@ def no_peek_refusal(tables: dict, test_flags: bool, flags: Path) -> str | None:
 
 # ---------------------------------------------------------------------------------------------------------------
 
+def private_data_refusal(tables: dict, out: str) -> str | None:
+    """Why the run is refused, or None. A row-level table may only be read from, and spill into, data/work."""
+    private = sorted(name for name in tables if name in PRIVATE_TABLES)
+    if not private:
+        return None
+    outside = [f"--table {name}={tables[name]}" for name in private
+               if not Path(tables[name]).resolve().is_relative_to(WORK.resolve())]
+    if not Path(out).resolve().is_relative_to(WORK.resolve()):
+        outside.append(f"--out {out}")
+    if outside:
+        return (f"{', '.join(private)} is row level, so its CSV and --out must lie in {WORK} (git-ignored); "
+                f"outside it: {outside}")
+    return None
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--notebook", default=str(ROOT / "databricks" / "notebooks" / "07_gdelt_news.py"))
+    ap.add_argument("--notebook", action="append", default=[],
+                    help="the notebook to run (default: 07_gdelt_news.py); repeat it to run several notebooks in "
+                         "order in one SparkSession, each in a fresh namespace")
     ap.add_argument("--landing", default=str(ROOT / "data" / "landing"), help="the landing folder (default: data/landing)")
     ap.add_argument("--keys", default=str(ROOT / "docs" / "week8" / "a2_inputs" / "a2_inputs_park_month.csv"),
                     help="CSV with the 660 keys of gold_park_month (park_code, month_key, month_start)")
     ap.add_argument("--table", action="append", default=[], metavar="NAME=CSV",
-                    help=f"a view of a Gold table from a CSV file (repeatable); NAME is one of {sorted(STAND_INS)}")
+                    help=f"a view of a Gold table from a CSV file (repeatable); NAME is one of {sorted(STAND_INS)}, "
+                         f"or with --all-columns one of {sorted(ALL_COLUMNS)}")
+    ap.add_argument("--all-columns", action="store_true",
+                    help="the --table views hold every column of the Databricks table (ALL_COLUMNS), not only the "
+                         "columns that 07 and 08 read (STAND_INS); for 09_star_schema and 10_detail_star")
     ap.add_argument("--flags", help="defines FLAGS, the precision flags file that 08 reads")
     ap.add_argument("--test-flags", action="store_true",
                     help="tests only: defines TEST_FLAGS = True, so 08 also accepts the short test form of the flags "
@@ -354,16 +446,16 @@ def main() -> int:
     ap.add_argument("--master", default="local[2]")
     ap.add_argument("--driver-memory", default="1g")
     args = ap.parse_args()
+    notebooks = [Path(n).resolve() for n in (args.notebook or [ROOT / "databricks" / "notebooks" / "07_gdelt_news.py"])]
     tables = dict(item.split("=", 1) for item in args.table)
     assert len(tables) == len(args.table), f"--table names a table twice: {args.table}"
     # Before Spark starts, so a refused run costs nothing. 08 reads FLAGS, else <its repository>/SCORE_FILE.
-    flags = Path(args.flags) if args.flags else Path(args.notebook).resolve().parents[2] / SCORE_FILE
-    refusal = no_peek_refusal(tables, args.test_flags, flags)
+    flags = Path(args.flags) if args.flags else notebooks[0].parents[2] / SCORE_FILE
+    refusal = no_peek_refusal(tables, args.test_flags, flags) or private_data_refusal(tables, args.out)
     if refusal:
         print(f"REFUSED: {refusal}. Nothing was run.")
         return 1
 
-    notebook = Path(args.notebook).resolve()
     out = Path(args.out).resolve()
     exports, scratch = out / "exports", out / "spark_tmp"
     # PySpark writes temp files as <scratch>\spark-<uuid>\pyspark-<uuid>\tmpXXXXXXXX, 100 characters more than the
@@ -373,8 +465,11 @@ def main() -> int:
         f"--out is too deep for Windows paths: {scratch} has {len(str(scratch))} characters, at most 155 work")
     exports.mkdir(parents=True, exist_ok=True)
     scratch.mkdir(parents=True, exist_ok=True)
-    cells = read_cells(notebook)
-    print(f"{notebook}: {len(cells)} cells ({dict(Counter(kind for kind, _ in cells))})")
+    cells_of = {}
+    for notebook in notebooks:
+        cells_of[notebook] = read_cells(notebook)
+        print(f"{notebook}: {len(cells_of[notebook])} cells "
+              f"({dict(Counter(kind for kind, _ in cells_of[notebook]))})")
 
     # The Python workers use this interpreter (with pandas); Spark's scratch files stay under --out
     os.environ["PYSPARK_PYTHON"] = sys.executable
@@ -382,13 +477,17 @@ def main() -> int:
     from pyspark.sql import SparkSession
     from pyspark.sql.readwriter import DataFrameWriter
 
+    # Spark splits extraJavaOptions at white space, so a scratch path with a space (a repository under
+    # "Cloud project", where data/work lies) is quoted; Spark's launcher keeps a quoted value as one option
+    tmpdir = scratch.as_posix()
+    tmpdir = f'"{tmpdir}"' if re.search(r"\s", tmpdir) else tmpdir
     session = (SparkSession.builder.master(args.master)
                .appName("run_notebook_local")
                .config("spark.driver.memory", args.driver_memory)
                .config("spark.sql.shuffle.partitions", "4")  # 200 by default: slow for a few small groups on a laptop
                .config("spark.ui.enabled", "false")
                .config("spark.sql.warehouse.dir", (scratch / "warehouse").as_posix())
-               .config("spark.driver.extraJavaOptions", f"-Djava.io.tmpdir={scratch.as_posix()}")
+               .config("spark.driver.extraJavaOptions", f"-Djava.io.tmpdir={tmpdir}")
                .getOrCreate())
     session.sparkContext.setLogLevel("ERROR")
     print("spark", session.version, "| pandas", pd.__version__, "| master", args.master,
@@ -428,41 +527,52 @@ def main() -> int:
     if "gold_park_month" not in tables:
         gold_park_month_stand_in(session, Path(args.keys))
     for name, path in tables.items():
-        table_stand_in(session, name, Path(path))
+        table_stand_in(session, name, Path(path), ALL_COLUMNS if args.all_columns else STAND_INS)
 
-    namespace = {
-        "__name__": "__main__",
-        "spark": LocalSpark(session, rewriter),
-        "dbutils": LocalDbutils(),
-        "display": display,
-        "LANDING": Path(args.landing).resolve().as_posix(),
-        "EXPORTS": exports.as_posix(),
-        "TEST_FLAGS": args.test_flags,
-    }
-    if args.flags:
-        namespace["FLAGS"] = Path(args.flags).resolve().as_posix()
-    os.chdir(notebook.parent)  # the notebook finds the repository as Path.cwd().parents[1], as on Databricks
+    def fresh_namespace() -> dict:
+        """The globals a notebook starts with: the stand-ins and the values defined before its first cell."""
+        namespace = {
+            "__name__": "__main__",
+            "spark": LocalSpark(session, rewriter),
+            "dbutils": LocalDbutils(),
+            "display": display,
+            "LANDING": Path(args.landing).resolve().as_posix(),
+            "EXPORTS": exports.as_posix(),
+            "TEST_FLAGS": args.test_flags,
+            "LOCAL": True,
+        }
+        if args.flags:
+            namespace["FLAGS"] = Path(args.flags).resolve().as_posix()
+        return namespace
 
     status = 0
     started = time.time()
     try:
-        for i, (kind, source) in enumerate(cells, 1):
-            if kind == "md":
-                continue
-            print(f"\n===== cell {i} ({kind}) =====", flush=True)
-            t0 = time.time()
-            try:
-                if kind == "sql":
-                    for statement in split_statements(source):
-                        namespace["spark"].sql(statement)
-                else:
-                    exec(compile(source, f"{notebook.name}, cell {i}", "exec"), namespace)
-            except Exception:  # noqa: BLE001 - report the failing cell and stop, as Run all does
-                traceback.print_exc(file=sys.stdout)
-                print(f"\nFAILED in cell {i} ({kind}); the cells after it were not run")
-                status = 1
+        for notebook, cells in cells_of.items():
+            if len(cells_of) > 1:
+                print(f"\n########## {notebook.name} ##########", flush=True)
+            namespace = fresh_namespace()
+            os.chdir(notebook.parent)  # the notebook finds the repository as Path.cwd().parents[1], as on Databricks
+            for i, (kind, source) in enumerate(cells, 1):
+                if kind == "md":
+                    continue
+                print(f"\n===== cell {i} ({kind}) =====", flush=True)
+                t0 = time.time()
+                try:
+                    if kind == "sql":
+                        for statement in split_statements(source):
+                            namespace["spark"].sql(statement)
+                    else:
+                        exec(compile(source, f"{notebook.name}, cell {i}", "exec"), namespace)
+                except Exception:  # noqa: BLE001 - report the failing cell and stop, as Run all does
+                    traceback.print_exc(file=sys.stdout)
+                    where = f"{notebook.name} cell" if len(cells_of) > 1 else "cell"
+                    print(f"\nFAILED in {where} {i} ({kind}); the cells after it were not run")
+                    status = 1
+                    break
+                print(f"----- cell {i}: {time.time() - t0:.1f} s", flush=True)
+            if status:
                 break
-            print(f"----- cell {i}: {time.time() - t0:.1f} s", flush=True)
     finally:
         print("\n===== summary =====")
         print(f"{'all cells ran' if status == 0 else 'stopped by an error'} in {time.time() - started:.0f} s")
