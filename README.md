@@ -27,8 +27,9 @@ project on 2026-12-01.
 | Week 8 test A1 (GDELT) | 3 of 4 conditions met | Precision is 34 of 100. Part 2, a pre-registered check of the URL rule on 200 fresh matches, is not met: P = 0.5022 against the bar 0.90, and all five parks are below the bar. 86 of the 200 rows, whose pages showed no text, count as 0. See [`a1_part2_result.md`](docs/week8/a1_part2_result.md) |
 | Week 8 test A2 (reservations) | Passed | Part 1: the load checks pass. Part 2: in a pre-registered forecast test, reservations lowered held-out error in 3 of 5 parks, the minimum the proposal set |
 | News forecast test | Descriptive, marked below the precision bar | A pre-registered test with A2's model and the news signal swapped in, run once on Databricks on 2026-11-28. News coverage of the month before lowered held-out error in 2 of 5 parks, YOSE (MAPE 8.08 against 8.19) and ZION (12.31 against 12.40); 3 were needed. The URL rule's precision P = 0.5022 is below the 0.90 bar, so the whole result is marked below the bar. See [`news_test_result.md`](docs/week8/news_test_result.md) |
-| Dashboard, scheduled job | Not built yet | Both will be built in Databricks, on the star schema of `09_star_schema`. See [Next steps](#next-steps) |
-| CI with GitHub Actions | Passing | `.github/workflows/ci.yml`, see [CI](#ci). Both jobs passed on GitHub in runs #1 to #3 (commits e8d79ec, 7288c47, 4017558) |
+| Databricks Job | Defined as a bundle; not yet deployed or run | `databricks.yml` and `databricks/jobs/nps_pipeline.job.yml` define one job of 10 notebook tasks, 00 to 11 without the run-once tests 06 and 08. A failed gate fails its task, and the tasks after it do not run. `tests/check_job_yaml.py` checks the definition offline. See [Databricks Job](#databricks-job) |
+| Dashboard | Not built yet | It will be built in Databricks, on the star schema. See [Next steps](#next-steps) |
+| CI with GitHub Actions | Passing | `.github/workflows/ci.yml`, see [CI](#ci). Both jobs passed on GitHub in runs #1 to #3 (commits e8d79ec, 7288c47, 4017558). The job `notebooks-01-03-local` and the two Job checks of `offline-checks`, added on 2026-12-02, have not run on GitHub yet |
 
 ## Data
 
@@ -72,13 +73,14 @@ flowchart LR
   GD -->|09| ST["Star schema in Databricks:<br/>dim_park, dim_month, 4 facts"]
   S -->|10| DS["Detail star in Databricks:<br/>3 dimensions, 4 facts"]
   ST -->|10| DS
-  ST -.->|planned| D["Dashboard and Job<br/>(Databricks)"]
+  ST -.->|planned| D["Dashboard<br/>(Databricks)"]
   DS -.->|planned| D
   GD -.->|04 / 05: CSV, upload by hand,<br/>November 2026| SF["Snowflake star schema<br/>(trial expired)"]
 ```
 
 The numbers on the arrows are the Databricks notebooks, `00_setup` to `10_detail_star`. Dotted arrows are planned
-work and history.
+work and history. The [Databricks Job](#databricks-job), defined but not yet run, runs 00 to 05, 07 and 09 to 11
+as one run.
 
 How the build differs from the proposal:
 - **The star schema is in Databricks**, built from the Gold tables by `09_star_schema`. It was first built in
@@ -138,10 +140,10 @@ The notebooks run in order from a Databricks Git folder of this repo, in catalog
 
 | Notebook | Builds |
 | --- | --- |
-| `00_setup` | The schema, the `landing` Volume, and a copy of `data/landing/` into the Volume |
+| `00_setup` | The schema, the `landing` and `exports` Volumes, and a copy of `data/landing/` into the landing Volume |
 | `01_bronze` | `bronze_nps_visitation`, `bronze_weather`, `bronze_holidays`, `bronze_search_trends`: raw strings, with the pull date, source file and load time |
-| `02_silver` | Typed, deduplicated tables, ending in `silver_park_month`: 660 rows of visits, weather, holidays and search interest |
-| `03_gold` | `gold_park_month`: 660 rows, 24 columns, adding park names, year-over-year change, a rolling 12-month total and each month's share of the year |
+| `02_silver` | Typed, deduplicated tables, ending in `silver_park_month`: 660 rows of visits, weather, holidays and search interest. Gates at the end (added for the job, not yet run on Databricks) |
+| `03_gold` | `gold_park_month`: 660 rows, 24 columns, adding park names, year-over-year change, a rolling 12-month total and each month's share of the year. Gates at the end (added for the job, not yet run on Databricks) |
 | `04_export_gold` | `gold_park_month.csv` in the `exports` Volume, checked by reading it back |
 | `05_reservations` | `bronze_ridb_reservations`, `silver_reservations` (7,586,234 rows), `gold_facility_month_reservations` and `gold_park_month_reservations` (660 rows), with row-count gates against the manifest |
 | `06_forecast_test` | The A2 part 2 test: `a2_forecast_summary` (65 rows) and `a2_forecast_monthly` (645 rows) |
@@ -152,7 +154,8 @@ The notebooks run in order from a Databricks Git folder of this repo, in catalog
 | `11_queries` | Runs the eight queries of `databricks/queries/` on the star, checks and displays each result, and exports one CSV per query and `queries.zip`. Ran on Databricks on 2026-12-02 |
 
 05 and 06 need the private reservation pull, uploaded by hand to `landing/ridb_reservations/`. 09 needs the Gold
-tables of 03, 05 and 07. 10 needs the Silver tables of 02, 05 and 07 and the tables of 09.
+tables of 03, 05 and 07. 10 needs the Silver tables of 02, 05 and 07 and the tables of 09. The
+[Databricks Job](#databricks-job) runs all of them except 06 and 08 in this order.
 
 ### Star schema in Databricks
 `databricks/notebooks/09_star_schema.py` builds the star schema in `workspace.nps_tourism` from four Gold tables.
@@ -287,6 +290,88 @@ How it was tested, on 2026-12-01 and 2026-12-02:
   three-notebook command under [How to run](#how-to-run), without the scratch step, has not completed a run. Details in
   [`docs/queries.md`](docs/queries.md#what-has-run-locally).
 
+### Databricks Job
+`databricks.yml`, a Declarative Automation Bundle (formerly Databricks Asset Bundle), and
+`databricks/jobs/nps_pipeline.job.yml` define one job,
+`nps_tourism_pipeline`, that runs the pipeline from the landing files to the query results as one run, on
+serverless compute. **It has not been deployed or run on Databricks yet.** It is deployed from the Databricks web UI
+(see [How to run](#how-to-run)); nothing is installed locally.
+
+```mermaid
+flowchart LR
+  setup["setup<br/>00_setup"] --> bronze["bronze<br/>01_bronze"] --> silver["silver<br/>02_silver"] --> gold["gold<br/>03_gold"]
+  gold --> export_gold["export_gold<br/>04_export_gold"]
+  gold --> reservations["reservations<br/>05_reservations"]
+  gold --> gdelt_news["gdelt_news<br/>07_gdelt_news"]
+  reservations --> star_schema["star_schema<br/>09_star_schema"]
+  gdelt_news --> star_schema
+  star_schema --> detail_star["detail_star<br/>10_detail_star"] --> queries["queries<br/>11_queries"]
+```
+
+| Task | Waits for | Why: what it reads | Gates that fail it |
+| --- | --- | --- | --- |
+| `setup` (00) | - | `data/landing/` of the Git folder | The Git folder root must be found |
+| `bronze` (01) | setup | the landing Volume | Only `pull_date=` folders in each source folder; FAILFAST reads |
+| `silver` (02) | bronze | `bronze_*` | Unique keys in every Silver table; five parks; every park in every month from 2015-01; holidays for every year; a weather row for every park-month |
+| `gold` (03) | silver | `silver_park_month` | Unique keys and the rows of `silver_park_month`; `share_of_year` adds up to 1 in every park-year; each December's 12-month total equals its year |
+| `export_gold` (04) | gold | `gold_park_month` | The CSV read back |
+| `reservations` (05) | gold | the private pull in `landing/ridb_reservations/`, `gold_park_month` | 20 gates: the manifest, Silver against the newest snapshot, Gold 1:1 with `gold_park_month`, the CSV read-backs |
+| `gdelt_news` (07) | gold | the GDELT exports in the landing Volume, `gold_park_month` | 41 gates: Bronze against the files, Silver keys, audit against days, the URL rule in Python and Spark, Gold, the CSV read-backs |
+| `star_schema` (09) | reservations, gdelt_news | the four Gold tables of 03, 05 and 07 | Gates 1-7 before any table is replaced, then the publish and constraint read-backs |
+| `detail_star` (10) | star_schema | the tables of 09; `silver_holidays`, `silver_reservations`, `silver_gdelt_*` | Gates 1-6 and the reconciliation gates R1-R10 before publishing; 09 drops the foreign keys of 10, so 10 always runs after 09 |
+| `queries` (11) | detail_star | the 13 star tables, `databricks/queries/` | One statement on star tables only per file; at most 200 rows and no row-level column per result; the CSV and zip read-backs |
+
+- Every gate raises an error: a Python `assert`, a SQL `assert_true(...)`, or in 00 a `FileNotFoundError` when the
+  Git folder root is not found. A task starts only when every task it waits for has succeeded (`run_if` is left at
+  its default, all succeeded). Databricks marks the tasks after a failed one Upstream failed, and decides the run's
+  result from its leaf tasks, here `export_gold` and `queries`: if one of them did not succeed, the run is Failed.
+  Repair run reruns the failed task and the tasks after it.
+- Every task has `max_retries: 0` and `disable_auto_optimization: true`: a gate that fails on bad data fails again on
+  a retry, and on serverless, auto-optimization could otherwise retry a failed task. Each task may run 1 hour, the
+  run 3 hours. One run at a time (`max_concurrent_runs: 1`), with queueing. A failed run sends an email to the user
+  who deployed the job; the address is filled in at deploy time and is not in the files.
+- No schedule: the inputs change only when a commit is pulled into the Git folder or a new private pull is
+  uploaded, and Free Edition shuts compute down for the rest of the day once its daily quota is used.
+- At most 3 tasks run at the same time (04, 05 and 07 after 03); Free Edition allows 5 concurrent job tasks per
+  account.
+- Left out: `06_forecast_test` and `08_news_test`, the pre-registered tests that ran once (a rerun would overwrite
+  their committed results), and the ingest scripts, which run on the laptop (MySQL is local, and serverless compute
+  on Free Edition reaches only a limited set of trusted domains). 05 reads the private pull that was uploaded by
+  hand; the job does not refresh it.
+- Deployed from the workspace in development mode, the job runs the notebooks of the Git folder in place: a Pull
+  changes what the next run runs. Do not Pull while a run or a repair is in progress.
+- In a job task on serverless, the working directory is not guaranteed (Databricks documents this), so 00, 07, 11 and
+  the report find the Git folder root from the working directory, the notebook's own path or `sys.path`, and their
+  errors name no absolute path.
+- Personal identifiers: the job is named `[dev <short user name>] nps_tourism_pipeline` in the workspace, and run pages
+  show the user. Screenshots for the repository or the slides must leave both out. The bundle files hold no user
+  name, workspace address or path.
+- `databricks/jobs/job_run_report.py`, run by hand after a run, writes a report of that run (each task's result and
+  times, the run's result, the most tasks at once and the Git folder commit) to `exports/job_runs/`, without user
+  names, paths, links or error messages, so it can be committed to `docs/job_runs/`.
+
+How it was tested, on 2026-12-02, locally (not on Databricks):
+- `tests/check_job_yaml.py` reads the bundle files without a workspace and checks the settings above, that every
+  notebook path is a notebook of `databricks/notebooks`, that the graph has no cycle and keeps every pair of a
+  notebook and the notebook whose tables it reads in order, and that every notebook is in the job or excluded. It
+  plants seven faults (a cycle, an `@`, a missing edge, a retry, a wrong path, a schedule, a name prefix) and each
+  one is caught.
+- Both bundle files validate against the JSON schema of Databricks CLI release v1.29.0
+  (`https://raw.githubusercontent.com/databricks/cli/v1.29.0/bundle/schema/jsonschema.json`) with `check-jsonschema`
+  0.33.0 (`check-jsonschema --schemafile jsonschema.json databricks.yml databricks/jobs/nps_pipeline.job.yml`), and
+  a misspelled task key fails it.
+- `tests/check_job_report.py` runs the report notebook against a stand-in Jobs API built from `databricks-sdk`
+  0.67.0 and 0.122.0 (serverless environments 5 and 6): a successful run, a failed run, a repaired run and a leak.
+  User names, paths and the workspace address are in the stand-in answers; none reaches the written files.
+- `01_bronze`, `02_silver` and `03_gold` ran on local PySpark 4.3.0 with `tests/run_notebook_local.py` on the
+  committed `data/landing`: every cell ran, and every gate of 02 and 03 passed. Four copies of 02 or 03, each with
+  one planted fault (a year without holidays, a duplicate search-interest row, a month missing for one park,
+  `share_of_year` times 1.01), each stopped at the gate for that rule, with its message. CI runs the first of these
+  runs in the job `notebooks-01-03-local`.
+- `tests/run_notebook_local.py` now also runs `.sql` notebooks and executes the queries of SQL cells, as Databricks
+  does to display them. With these changes and the new root lookup, the CI run of `07_gdelt_news` passed locally,
+  and `tests/check_gdelt_gold.py` matched both of its exports.
+
 ### Snowflake star schema (history)
 The star schema was first built in Snowflake. After the Snowflake trial expired, the star schema moved to
 Databricks; the scripts stay in `snowflake/` for reference. `01`–`05` were run in Snowflake in November and passed.
@@ -384,6 +469,8 @@ and [`a2_part2_result.md`](docs/week8/a2_part2_result.md).
 ```
 data/landing/            raw feed files and GDELT exports, one pull_date= folder per pull (committed)
 data/work/               private local data: RIDB zips, Parquet pulls, GDELT scan database (git-ignored)
+databricks.yml           the bundle (Declarative Automation Bundle) that deploys the Job
+databricks/jobs/         nps_pipeline.job.yml (the Job's tasks), job_run_report.py (a report of one run)
 databricks/notebooks/    00_setup ... 11_queries
 databricks/queries/      q01 ... q08: the analytic queries on the star (Spark SQL), run by 11_queries
 docs/                    proposal, GDELT runbook, star schema, queries, Databricks run outputs (docs/star_runs),
@@ -433,7 +520,36 @@ mysql -u <user> -p <database> --table < mysql/02_checks.sql
 uv run python src/extract_reservations.py --database <database>
 ```
 
-Databricks:
+Databricks, as one job (after the private pull has been uploaded once, step 3 of the next list):
+1. In the Git folder, click the branch name and then **Pull**.
+2. Open `databricks.yml`, click the **Deployments** icon, choose the target `dev` and click **Deploy**; read the
+   validation dialog, then click **Deploy** in the confirmation. The job then appears under **Bundle resources**.
+   If the dialog rejects the `engine` key, delete that line of `databricks.yml` and deploy again.
+3. Start a run with the play icon next to `nps_tourism_pipeline` under **Bundle resources**, or in **Jobs &
+   Pipelines** with **Run now**. The run page shows the graph and each task's output.
+4. When the run has finished, and before any Pull, open `databricks/jobs/job_run_report` and click **Run all**.
+   Download the two files it writes from **Catalog > workspace > nps_tourism > Volumes > exports > job_runs**
+   (the kebab menu of each file, **Download file**) to `docs/job_runs/`.
+5. If a task failed for a reason other than its data (a platform error, the daily quota), **Repair run** on the run
+   page reruns it and the tasks after it.
+
+Without the workspace deploy, the Databricks CLI deploys the same files from PowerShell. A CLI deploy uploads a
+copy of the working tree, and the job runs that copy, so deploy from a clean checkout of a pushed commit. The run
+report records the commit of the Git folder, which is then not necessarily the copy that ran:
+
+```
+winget install Databricks.DatabricksCLI
+databricks auth login --host <workspace URL> --profile DEFAULT
+databricks bundle validate
+databricks bundle deploy -t dev
+databricks bundle run -t dev nps_tourism_pipeline
+```
+
+To see a gate stop the job, upload any small file, such as `fault_test.txt`, into
+`landing/ridb_reservations/` of the landing Volume and run the job: the pre-flight of 05 allows only `pull_date=`
+folders there. Then delete the file and click **Repair run**.
+
+Databricks, notebook by notebook:
 1. Create a Git folder from this repository.
 2. Run `00_setup`, `01_bronze`, `02_silver`, `03_gold` and `04_export_gold` in order, each with Run all.
 3. For the reservation tables, upload a `pull_date=` folder from `data/work/landing/ridb_reservations/` to
@@ -492,6 +608,15 @@ command above, without that step, has not completed a run.
 After 11 has run on Databricks, `compare --results <folder>/queries.zip`, without `--sample-dir`, compares the
 downloaded results with the recomputation at full scale.
 
+The first three notebooks of the Job run on local PySpark on `data/landing`, with the gates of 02 and 03 (Java 17
+or 21). The Job files and the run report are checked without Spark:
+
+```
+uv run --no-project --python 3.12 --with pyspark==4.3.0 --with pandas==2.2.3 --with numpy==2.1.3 python -I tests/run_notebook_local.py --notebook databricks/notebooks/01_bronze.py --notebook databricks/notebooks/02_silver.sql --notebook databricks/notebooks/03_gold.sql --out <scratch folder>
+uv run --no-project --python 3.12 --with pyyaml==6.0.2 python -I tests/check_job_yaml.py
+uv run --no-project --python 3.12 --with pandas==2.2.3 --with databricks-sdk==0.67.0 python -I tests/check_job_report.py
+```
+
 Snowflake (history: the trial expired; the steps are kept for reference):
 1. Run `snowflake/01_setup.sql` in a Snowsight worksheet.
 2. Upload `gold_park_month.csv` from the Databricks `exports` Volume to `NPS_TOURISM.STAGING.NPS_STAGE`.
@@ -514,14 +639,19 @@ uv run python tests/check_a2_rerun.py --summary <folder>/a2_forecast_summary.csv
 ## CI
 
 `.github/workflows/ci.yml` runs on GitHub Actions on every push and pull request to `main`. It uses only committed
-files: no secrets, no private data, and no network beyond installing Python, Java and packages. Two jobs run on
+files: no secrets, no private data, and no network beyond installing Python, Java and packages. Three jobs run on
 `ubuntu-latest`:
 - `offline-checks`, Python 3.12 with `uv.lock` (`uv sync --locked`):
   - compiles every `.py` file in `src`, `tests` and `databricks`;
   - runs the `src/gdelt_url_rule.py` self-tests and `src/gdelt_sample.py check` (never `draw`, `score` or
     `check-labels`);
   - reruns the A2 part 2 test from `docs/week8/a2_inputs/` and compares it with the committed outputs, with
-    `tests/check_a2_rerun.py`.
+    `tests/check_a2_rerun.py`;
+  - checks the Job definition with `tests/check_job_yaml.py`, and runs the job run report on a stand-in Jobs API
+    with `tests/check_job_report.py`, once with `databricks-sdk` 0.67.0 and once with 0.122.0.
+- `notebooks-01-03-local`, Java 21 with PySpark 4.3.0: runs `01_bronze`, `02_silver` and `03_gold` on local Spark,
+  on `data/landing`, with `tests/run_notebook_local.py`. A gate of 02 or 03 that fails stops the run and fails the
+  job.
 - `notebook-07-local`, Java 21 with PySpark 4.3.0: runs `07_gdelt_news` on local Spark with
   `tests/run_notebook_local.py`, then checks its two exports with `tests/check_gdelt_gold.py`.
 
@@ -529,7 +659,7 @@ CI compiles `10_detail_star.py`, `11_queries.py`, `tests/check_detail_star.py` a
 runs none of them: they need the private reservation pull.
 
 To see the results, open the repository on GitHub and click the **Actions** tab, then the **CI** workflow. Each run
-lists both jobs, with the log of every step. A pull request shows the same jobs under its checks.
+lists the three jobs, with the log of every step. A pull request shows the same jobs under its checks.
 
 ## Next steps
 
@@ -539,5 +669,5 @@ The final deadline is December 11, 2026.
 | --- | --- |
 | Nov 16–22 | Done: the URL rule applied to the matched URLs without a rescan, and a fresh sample labelled to check its precision (A1 part 2, not met). GDELT Bronze, Silver and Gold tables built: news per park-month |
 | Nov 23–29 | Done: news coverage, as a share of all GKG records per month, joined the forecast comparison (descriptive, 2 of 5 parks). News fact scripts written for Snowflake (`06_load_news.sql`, `07_checks_news.sql`) and emulated in DuckDB, never run in Snowflake. The Snowflake trial expired, so the star schema moved to Databricks: `09_star_schema` added |
-| Nov 30–Dec 6 | Done on Dec 1: `09_star_schema`, then `10_detail_star`, ran on Databricks with every gate passing, and `fact_park_day.csv` matches `tests/check_detail_star.py compare-export`. Eight analytic queries on the star written (`databricks/queries/`, `11_queries`) and checked locally: recomputed at full scale by `tests/check_queries.py`, and, on Dec 2, run on local PySpark on a sample. On Dec 2 `11_queries` ran on Databricks, and its `queries.zip` matches `check_queries.py compare`; the result CSVs are in `docs/star_runs/queries/`. Next: run the notebooks as one Databricks Job, with the notebook gates as data quality checks that fail the run. Build a Databricks dashboard on the star schema, with the query files as datasets |
+| Nov 30–Dec 6 | Done on Dec 1: `09_star_schema`, then `10_detail_star`, ran on Databricks with every gate passing, and `fact_park_day.csv` matches `tests/check_detail_star.py compare-export`. Eight analytic queries on the star written (`databricks/queries/`, `11_queries`) and checked locally: recomputed at full scale by `tests/check_queries.py`, and, on Dec 2, run on local PySpark on a sample. On Dec 2 `11_queries` ran on Databricks, and its `queries.zip` matches `check_queries.py compare`; the result CSVs are in `docs/star_runs/queries/`. On Dec 2 the Job was defined as a bundle (`databricks.yml`, 10 tasks), with gates added to 02 and 03, and checked offline. Next: deploy the Job and run it once on Databricks, and commit its run report. Build a Databricks dashboard on the star schema, with the query files as datasets |
 | Dec 7–11 | The final report and presentation |

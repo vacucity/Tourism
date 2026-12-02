@@ -1,15 +1,18 @@
-"""Run a Databricks notebook (.py source format) cell by cell on local PySpark, for tests and CI.
+"""Run a Databricks notebook (.py or .sql source format) cell by cell on local PySpark, for tests and CI.
 
-Written for databricks/notebooks/07_gdelt_news.py, 08_news_test.py, 09_star_schema.py, 10_detail_star.py and
-11_queries.py. The notebook's own code runs; only what local Spark cannot do is replaced:
-- %md cells are skipped. %sql cells are split into statements and run with spark.sql(). Python cells run with exec(),
-  in order, in one namespace, as on Databricks.
+Written for databricks/notebooks/01_bronze.py, 02_silver.sql, 03_gold.sql, 07_gdelt_news.py, 08_news_test.py,
+09_star_schema.py, 10_detail_star.py and 11_queries.py. The notebook's own code runs; only what local Spark cannot
+do is replaced:
+- %md cells are skipped. %sql cells, and every cell of a .sql notebook that is not markdown, are split into
+  statements and run with spark.sql(); a SELECT or WITH query among them is also executed (its first 1,000 rows
+  are fetched), as Databricks does to display its result, so a gate written as SELECT assert_true(...) raises.
+  Python cells run with exec(), in order, in one namespace, as on Databricks.
 - --notebook can be given more than once (for 09, 10, 11): the notebooks run in that order in one SparkSession, each
   in a fresh namespace, as separate notebooks attached to one cluster are. The temporary views that one notebook
   creates (its "tables") stay in the session for the next. The run stops at the first cell that fails.
 - Local Spark has no Unity Catalog and no Delta, so every table becomes a temporary view of the session:
   - DataFrameWriter.saveAsTable(name)                       -> DataFrame.createOrReplaceTempView(name)
-  - CREATE OR REPLACE TABLE <name> COMMENT '<text>' AS <query> -> CREATE OR REPLACE TEMP VIEW <name> AS <query>
+  - CREATE OR REPLACE TABLE <name> [COMMENT '<text>'] AS <query> -> CREATE OR REPLACE TEMP VIEW <name> AS <query>
   - USE ..., CREATE SCHEMA ... and CREATE VOLUME ...         -> skipped
   - SELECT ... and WITH ... queries                          -> run unchanged, except that a table named in full
     as workspace.nps_tourism.<table> (the query files that 11 runs) becomes <table>, the temporary view
@@ -18,8 +21,9 @@ Written for databricks/notebooks/07_gdelt_news.py, 08_news_test.py, 09_star_sche
   statement stops the run, so nothing else is rewritten without notice.
 - Stand-ins: dbutils.fs.ls() lists a local folder; display() shows nothing and is counted.
 - On Windows only: Hadoop cannot list a local folder without its native library (hadoop.dll, not installed), so
-  DataFrameReader.csv(<folder>) reads the files of the folder instead, with basePath = the folder. Spark reads the
-  same files and still finds the pull_date= partition column. On Linux (CI) the folder is read as it is.
+  DataFrameReader.csv(<folder>) and DataFrameReader.json(<folder>) read the files of the folder instead, with
+  basePath = the folder. Spark reads the same files and still finds the pull_date= partition column. On Linux (CI)
+  the folder is read as it is.
 - LANDING, EXPORTS, TEST_FLAGS and LOCAL are defined before the first cell: the repository's data/landing,
   <out>/exports, True with --test-flags (else False), and True. With --flags, FLAGS (the precision flags that 08
   reads) is defined too. 09 and 10 read LOCAL and then skip the statements that only Unity Catalog runs (dropping
@@ -101,11 +105,14 @@ SCORE_FILE = "docs/week8/a1_part2_score.json"
 
 NOTEBOOK_HEADER = "# Databricks notebook source"
 CELL_SEPARATOR = re.compile(r"^# COMMAND -{10}[ \t]*$", re.M)
+SQL_NOTEBOOK_HEADER = "-- Databricks notebook source"
+SQL_CELL_SEPARATOR = re.compile(r"^-- COMMAND -{10}[ \t]*$", re.M)
+DISPLAY_ROWS = 1000  # rows fetched from a query of a SQL cell, as display() would fetch them
 NAME = r"[A-Za-z_][A-Za-z0-9_]*"  # an unqualified table name; a temporary view cannot have a catalog or schema
 USE = re.compile(r"USE\s", re.I)
 CREATE_SCHEMA_OR_VOLUME = re.compile(r"CREATE\s+(SCHEMA|VOLUME)\s", re.I)
-# The COMMENT text is one literal without quotes or backslashes, so the pattern cannot end inside it
-CREATE_TABLE_AS = re.compile(rf"CREATE\s+OR\s+REPLACE\s+TABLE\s+({NAME})\s+COMMENT\s+'[^'\\]*'\s+AS\s", re.I)
+# The COMMENT text, if any, is one literal without quotes or backslashes, so the pattern cannot end inside it
+CREATE_TABLE_AS = re.compile(rf"CREATE\s+OR\s+REPLACE\s+TABLE\s+({NAME})(?:\s+COMMENT\s+'[^'\\]*')?\s+AS\s", re.I)
 QUERY = re.compile(r"(SELECT|WITH)\s", re.I)
 # A star table named in full in a query: local Spark has temporary views only, which have no catalog or schema
 QUALIFIED = re.compile(rf"\bworkspace\.nps_tourism\.({NAME})\b", re.I)
@@ -157,10 +164,31 @@ WORK = ROOT / "data" / "work"
 # ---------------------------------------------------------------------------------------------------------------
 # Reading the notebook
 
+def read_sql_cells(path: Path, text: str) -> list[tuple[str, str]]:
+    """The cells of a .sql source notebook: '-- MAGIC %md' cells are markdown, every other cell is SQL."""
+    cells = []
+    for raw in SQL_CELL_SEPARATOR.split(text[len(SQL_NOTEBOOK_HEADER):]):
+        lines = [line for line in raw.strip("\n").splitlines() if line.strip()]
+        if not lines:
+            continue
+        magic = [line.startswith("-- MAGIC") for line in lines]
+        if not any(magic):
+            cells.append(("sql", raw))
+            continue
+        assert all(magic), f"{path}: a cell mixes '-- MAGIC' lines with SQL:\n{raw[:300]}"
+        body = "\n".join(re.sub(r"^-- MAGIC ?", "", line) for line in lines).strip()
+        assert body.split()[0] == "%md", f"{path}: magic command {body.split()[0]} is not supported here"
+        cells.append(("md", body))
+    return cells
+
+
 def read_cells(path: Path) -> list[tuple[str, str]]:
     """(kind, source) for every cell, in order: kind is 'md', 'sql' or 'python'."""
     text = path.read_text(encoding="utf-8")
-    assert text.startswith(NOTEBOOK_HEADER), f"{path}: not a Databricks .py notebook (no {NOTEBOOK_HEADER!r} line)"
+    if text.startswith(SQL_NOTEBOOK_HEADER):
+        return read_sql_cells(path, text)
+    assert text.startswith(NOTEBOOK_HEADER), (
+        f"{path}: not a Databricks notebook (no {NOTEBOOK_HEADER!r} or {SQL_NOTEBOOK_HEADER!r} line)")
     cells = []
     for raw in CELL_SEPARATOR.split(text[len(NOTEBOOK_HEADER):]):
         lines = raw.strip("\n").splitlines()
@@ -240,7 +268,7 @@ class Rewriter:
             return None
         m = CREATE_TABLE_AS.match(text)
         if m:
-            self.forms["CREATE OR REPLACE TABLE ... COMMENT ... AS -> CREATE OR REPLACE TEMP VIEW ... AS"] += 1
+            self.forms["CREATE OR REPLACE TABLE ... [COMMENT ...] AS -> CREATE OR REPLACE TEMP VIEW ... AS"] += 1
             return f"CREATE OR REPLACE TEMP VIEW {m.group(1)} AS\n{text[m.end():]}"
         if QUERY.match(text):
             local, n = QUALIFIED.subn(r"\1", text)
@@ -523,16 +551,24 @@ def main() -> int:
         from pyspark.sql.readwriter import DataFrameReader
         read_csv = DataFrameReader.csv
 
-        def csv_of_folder_files(reader, path, *args, **kwargs):
-            """Windows stand-in for csv(<folder>): the files of the folder, as Spark would list them."""
-            if isinstance(path, str) and Path(path).is_dir():
-                folder = Path(path)
-                # Spark skips files and folders whose names start with _ or . when it lists a folder
-                files = [p.as_posix() for p in sorted(folder.rglob("*"))
-                         if p.is_file() and not any(part.startswith(("_", ".")) for part in p.relative_to(folder).parts)]
-                rewriter.forms["DataFrameReader.csv(folder) -> csv(files of the folder), Windows only"] += 1
-                return read_csv(reader.option("basePath", folder.as_posix()), files, *args, **kwargs)
-            return read_csv(reader, path, *args, **kwargs)
+        read_json = DataFrameReader.json
+
+        def of_folder_files(read, kind):
+            """Windows stand-in for csv(<folder>) or json(<folder>): the files of the folder, as Spark would list them."""
+            def reader_of_files(reader, path, *args, **kwargs):
+                if isinstance(path, str) and Path(path).is_dir():
+                    folder = Path(path)
+                    # Spark skips files and folders whose names start with _ or . when it lists a folder
+                    files = [p.as_posix() for p in sorted(folder.rglob("*"))
+                             if p.is_file()
+                             and not any(part.startswith(("_", ".")) for part in p.relative_to(folder).parts)]
+                    rewriter.forms[f"DataFrameReader.{kind}(folder) -> {kind}(files of the folder), Windows only"] += 1
+                    return read(reader.option("basePath", folder.as_posix()), files, *args, **kwargs)
+                return read(reader, path, *args, **kwargs)
+            return reader_of_files
+
+        csv_of_folder_files = of_folder_files(read_csv, "csv")
+        DataFrameReader.json = of_folder_files(read_json, "json")
 
         DataFrameReader.csv = csv_of_folder_files
     if "gold_park_month" not in tables:
@@ -572,7 +608,9 @@ def main() -> int:
                 try:
                     if kind == "sql":
                         for statement in split_statements(source):
-                            namespace["spark"].sql(statement)
+                            result = namespace["spark"].sql(statement)
+                            if QUERY.match(strip_leading_comments(statement)):
+                                result.take(DISPLAY_ROWS)  # Databricks runs the query to display it
                     else:
                         exec(compile(source, f"{notebook.name}, cell {i}", "exec"), namespace)
                 except Exception:  # noqa: BLE001 - report the failing cell and stop, as Run all does

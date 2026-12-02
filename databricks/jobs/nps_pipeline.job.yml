@@ -1,0 +1,133 @@
+# The pipeline Job: rebuilds the lakehouse from the landing files to the star schema and the query results.
+#
+# Each task runs one notebook of databricks/notebooks on serverless compute (no compute is set, so the job uses
+# serverless; Free Edition has nothing else). Notebook paths are relative to this file. A task starts only when every
+# task it depends on has succeeded (run_if is left at its default, ALL_SUCCESS); a gate that fails raises, its task
+# fails, and every task after it is marked Upstream failed and does not run.
+#
+# Left out: 06_forecast_test and 08_news_test, the pre-registered tests that run once by hand (a rerun would overwrite
+# their committed results).
+#
+# Every task has max_retries 0 and disable_auto_optimization true: a gate that fails on bad data fails the same way
+# on a retry, and on serverless, auto-optimization could otherwise retry a failed task on its own.
+
+resources:
+  jobs:
+    nps_tourism_pipeline:
+      name: nps_tourism_pipeline
+      description: >-
+        National Park demand signals: rebuilds Bronze, Silver and Gold from the landing files and the private
+        reservation pull, then the star schema and the query results. Each notebook checks its tables with gates
+        before it publishes; a failed gate fails its task, and every task after it is skipped (Upstream failed).
+      max_concurrent_runs: 1
+      queue:
+        enabled: true
+      timeout_seconds: 10800
+      tags:
+        project: nps_tourism
+      email_notifications:
+        on_failure:
+          - ${workspace.current_user.userName}
+      tasks:
+        # 00: schema, the landing and exports Volumes, and a copy of the repository's data/landing in the landing Volume
+        - task_key: setup
+          notebook_task:
+            notebook_path: ../notebooks/00_setup.py
+          timeout_seconds: 3600
+          max_retries: 0
+          disable_auto_optimization: true
+
+        # 01: reads the landing Volume (visits, weather, holidays, search interest) -> bronze_*
+        - task_key: bronze
+          depends_on:
+            - task_key: setup
+          notebook_task:
+            notebook_path: ../notebooks/01_bronze.py
+          timeout_seconds: 3600
+          max_retries: 0
+          disable_auto_optimization: true
+
+        # 02: reads bronze_* -> silver_visitation, silver_weather, silver_holidays, silver_search_interest, silver_park_month
+        - task_key: silver
+          depends_on:
+            - task_key: bronze
+          notebook_task:
+            notebook_path: ../notebooks/02_silver.sql
+          timeout_seconds: 3600
+          max_retries: 0
+          disable_auto_optimization: true
+
+        # 03: reads silver_park_month -> gold_park_month
+        - task_key: gold
+          depends_on:
+            - task_key: silver
+          notebook_task:
+            notebook_path: ../notebooks/03_gold.sql
+          timeout_seconds: 3600
+          max_retries: 0
+          disable_auto_optimization: true
+
+        # 04: reads gold_park_month -> exports/gold_park_month.csv (the file the Snowflake scripts loaded)
+        - task_key: export_gold
+          depends_on:
+            - task_key: gold
+          notebook_task:
+            notebook_path: ../notebooks/04_export_gold.py
+          timeout_seconds: 3600
+          max_retries: 0
+          disable_auto_optimization: true
+
+        # 05: reads the private pull in landing/ridb_reservations and gold_park_month -> silver_reservations,
+        # gold_park_month_reservations and two aggregate CSVs
+        - task_key: reservations
+          depends_on:
+            - task_key: gold
+          notebook_task:
+            notebook_path: ../notebooks/05_reservations.py
+          timeout_seconds: 3600
+          max_retries: 0
+          disable_auto_optimization: true
+
+        # 07: reads the GDELT exports in the landing Volume and gold_park_month -> silver_gdelt_*, gold_month_gkg,
+        # gold_park_month_news and two aggregate CSVs
+        - task_key: gdelt_news
+          depends_on:
+            - task_key: gold
+          notebook_task:
+            notebook_path: ../notebooks/07_gdelt_news.py
+          timeout_seconds: 3600
+          max_retries: 0
+          disable_auto_optimization: true
+
+        # 09: reads gold_park_month (03), gold_park_month_reservations (05), gold_month_gkg and gold_park_month_news (07)
+        # -> the monthly star: dim_park, dim_month and four facts
+        - task_key: star_schema
+          depends_on:
+            - task_key: reservations
+            - task_key: gdelt_news
+          notebook_task:
+            notebook_path: ../notebooks/09_star_schema.py
+          timeout_seconds: 3600
+          max_retries: 0
+          disable_auto_optimization: true
+
+        # 10: reads the tables of 09 and silver_holidays (02), silver_reservations (05), silver_gdelt_* (07) -> the
+        # detail star. It always runs after 09: 09 drops the foreign keys of 10 that reference dim_park.
+        - task_key: detail_star
+          depends_on:
+            - task_key: star_schema
+          notebook_task:
+            notebook_path: ../notebooks/10_detail_star.py
+          timeout_seconds: 3600
+          max_retries: 0
+          disable_auto_optimization: true
+
+        # 11: reads the 13 star tables of 09 and 10 and databricks/queries -> exports/queries/*.csv and queries.zip
+        - task_key: queries
+          depends_on:
+            - task_key: detail_star
+          notebook_task:
+            notebook_path: ../notebooks/11_queries.py
+          timeout_seconds: 3600
+          max_retries: 0
+          disable_auto_optimization: true

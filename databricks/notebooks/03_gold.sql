@@ -174,3 +174,51 @@ FROM gold_park_month
 WHERE year = 2025
 GROUP BY park_name, states
 ORDER BY visitors_2025 DESC;
+
+-- COMMAND ----------
+
+-- MAGIC %md
+-- MAGIC ## Gates
+-- MAGIC
+-- MAGIC The checkpoints above, as gates: each cell stops the notebook, and its task in the job, when its rule fails
+-- MAGIC (`assert_true` raises an error; `COALESCE(..., false)` makes an empty table fail too). Each gate is one aggregate
+-- MAGIC over the whole table. No gate depends on the number of months.
+
+-- COMMAND ----------
+
+-- One row per park x month, the rows of silver_park_month, and every park has a name
+SELECT
+  assert_true(COALESCE(COUNT(*) > 0 AND COUNT(*) = COUNT(DISTINCT park_code, month_key), false),
+              'gold_park_month: empty, or a park x month key appears twice')                         AS keys_unique,
+  assert_true(COALESCE(COUNT(*) = (SELECT COUNT(*) FROM silver_park_month), false),
+              'gold_park_month: the row count differs from silver_park_month')                       AS silver_rows,
+  assert_true(COALESCE(COUNT(park_name) = COUNT(*), false),
+              'gold_park_month: a park without a name')                                              AS names_complete
+FROM gold_park_month;
+
+-- COMMAND ----------
+
+-- share_of_year adds up to 1 in every park-year (rounded to 6 decimals to ignore floating-point noise)
+SELECT
+  assert_true(COALESCE(COUNT(*) > 0 AND COUNT_IF(ROUND(total_share, 6) = 1) = COUNT(*), false),
+              'gold_park_month: share_of_year does not add up to 1 in a park-year')                  AS shares_sum_to_1
+FROM (
+  SELECT park_code, year, SUM(share_of_year) AS total_share
+  FROM gold_park_month
+  GROUP BY park_code, year
+) AS t;
+
+-- COMMAND ----------
+
+-- In December the last 12 months are January to December, so visitors_12m equals the year total
+SELECT
+  assert_true(COALESCE(COUNT(*) > 0 AND COUNT_IF(g.visitors_12m = y.year_total) = COUNT(*), false),
+              'gold_park_month: a December visitors_12m differs from its year total')                AS decembers_match
+FROM gold_park_month AS g
+JOIN (
+  SELECT park_code, year, SUM(visitors) AS year_total
+  FROM gold_park_month
+  GROUP BY park_code, year
+) AS y
+  ON g.park_code = y.park_code AND g.year = y.year
+WHERE g.month = 12;

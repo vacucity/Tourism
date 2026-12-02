@@ -12,3 +12,6 @@ wheels/
 
 # Local scan databases and caches
 data/work/
+
+# Databricks CLI: bundle state that a deploy from the command line writes
+.databricks/

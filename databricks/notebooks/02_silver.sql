@@ -429,3 +429,77 @@ SELECT *
 FROM silver_park_month
 WHERE park_code = 'YELL' AND year = 2025
 ORDER BY month;
+
+-- COMMAND ----------
+
+-- MAGIC %md
+-- MAGIC ## Gates
+-- MAGIC
+-- MAGIC Each cell below stops the notebook, and its task in the job, when a Silver table breaks a rule that `03_gold`
+-- MAGIC and the star schema rely on: `assert_true` raises an error when its condition is false, and `COALESCE(..., false)`
+-- MAGIC makes an empty table (a NULL condition) fail too. Every gate is one aggregate over the whole table, so the whole
+-- MAGIC table is checked. No gate depends on the number of months.
+
+-- COMMAND ----------
+
+-- silver_visitation: one row per park x month, the five parks, every park in every month from 2015-01 on with no
+-- month missing in between, and a visitor count of 0 or more in every row
+SELECT
+  assert_true(COALESCE(COUNT(*) > 0 AND COUNT(*) = COUNT(DISTINCT park_code, month_key), false),
+              'silver_visitation: empty, or a park x month key appears twice')                       AS keys_unique,
+  assert_true(COALESCE(COUNT(DISTINCT park_code) = 5, false),
+              'silver_visitation: not exactly the five parks')                                       AS five_parks,
+  assert_true(COALESCE(COUNT(*) = COUNT(DISTINCT park_code) * COUNT(DISTINCT month_key)
+                       AND COUNT(DISTINCT month_key) = MAX(month_seq) - MIN(month_seq) + 1, false),
+              'silver_visitation: a park misses a month, or a month is missing for every park')      AS months_complete,
+  assert_true(COALESCE(MIN(month_key) = 201501, false),
+              'silver_visitation: the series does not start in 2015-01')                             AS starts_2015_01,
+  assert_true(COALESCE(COUNT(visitors) = COUNT(*) AND MIN(visitors) >= 0, false),
+              'silver_visitation: a NULL or negative visitor count')                                 AS visitors_valid
+FROM silver_visitation;
+
+-- COMMAND ----------
+
+-- silver_weather: one row per park x month; used_backup_station is 0 (primary station) or 1 (backup)
+SELECT
+  assert_true(COALESCE(COUNT(*) > 0 AND COUNT(*) = COUNT(DISTINCT park_code, month_key), false),
+              'silver_weather: empty, or a park x month key appears twice')                          AS keys_unique,
+  assert_true(COALESCE(COUNT_IF(used_backup_station IN (0, 1)) = COUNT(*), false),
+              'silver_weather: used_backup_station is not 0 or 1')                                   AS station_flag_valid
+FROM silver_weather;
+
+-- COMMAND ----------
+
+-- silver_holidays: one row per date, every parsed date falls on the weekday OPM printed, and every year of
+-- silver_visitation has holidays (silver_park_month counts a year without any as 0 holidays per month)
+SELECT
+  assert_true(COALESCE(COUNT(*) > 0 AND COUNT(*) = COUNT(DISTINCT holiday_date), false),
+              'silver_holidays: empty, or a date appears twice')                                     AS dates_unique,
+  assert_true(COALESCE(COUNT_IF(weekday_name <> weekday_listed) = 0, false),
+              'silver_holidays: a parsed date does not fall on the weekday OPM printed')             AS weekdays_match,
+  assert_true(COALESCE((SELECT COUNT(*)
+                        FROM (SELECT DISTINCT year FROM silver_visitation) AS v
+                        LEFT ANTI JOIN silver_holidays AS h ON h.year = v.year) = 0, false),
+              'silver_holidays: a year of silver_visitation has no holidays')                        AS years_covered
+FROM silver_holidays;
+
+-- COMMAND ----------
+
+-- silver_search_interest: one row per park x month
+SELECT
+  assert_true(COALESCE(COUNT(*) > 0 AND COUNT(*) = COUNT(DISTINCT park_code, month_key), false),
+              'silver_search_interest: empty, or a park x month key appears twice')                  AS keys_unique
+FROM silver_search_interest;
+
+-- COMMAND ----------
+
+-- silver_park_month: exactly the backbone rows of silver_visitation, one per park x month, and every park-month has
+-- a weather row (used_backup_station is never NULL in silver_weather, so a NULL here means no weather row)
+SELECT
+  assert_true(COALESCE(COUNT(*) = (SELECT COUNT(*) FROM silver_visitation), false),
+              'silver_park_month: the row count differs from silver_visitation')                     AS backbone_rows,
+  assert_true(COALESCE(COUNT(*) = COUNT(DISTINCT park_code, month_key), false),
+              'silver_park_month: a park x month key appears twice')                                 AS keys_unique,
+  assert_true(COALESCE(COUNT(used_backup_station) = COUNT(*), false),
+              'silver_park_month: a park-month has no weather row')                                  AS weather_complete
+FROM silver_park_month;

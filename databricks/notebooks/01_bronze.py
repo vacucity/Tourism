@@ -11,7 +11,9 @@
 from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
 
-LANDING = "/Volumes/workspace/nps_tourism/landing"
+# The Databricks path. tests/run_notebook_local.py defines LANDING before it runs this cell, as for 07,
+# so the same notebook runs on a laptop against the repository's data/landing.
+LANDING = globals().get("LANDING", "/Volumes/workspace/nps_tourism/landing")
 SOURCES = ["nps_visitation", "noaa_weather", "federal_holidays", "google_trends"]
 spark.sql("USE workspace.nps_tourism")
 

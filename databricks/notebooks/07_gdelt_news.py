@@ -45,10 +45,27 @@ from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
 from pyspark.sql import types as T
 
-# The working directory of a notebook is the folder that contains it: <repo>/databricks/notebooks
-ROOT = Path.cwd().parents[1]
+def find_repo_root(*markers):
+    """The root of the Git folder: the first candidate folder that holds every marker path.
+    Run by hand, the working directory is this notebook's folder. In a job task on serverless the working
+    directory is not guaranteed, so the notebook's own workspace path and sys.path are tried as well.
+    The error message names no absolute path: it would show the user folder on the run page."""
+    candidates = [Path.cwd().parent.parent]
+    try:
+        nb_path = dbutils.notebook.entry_point.getDbutils().notebook().getContext().notebookPath().get()
+        nb_path = nb_path if nb_path.startswith("/Workspace") else "/Workspace" + nb_path
+        candidates.append(Path(nb_path).parents[2])  # <root>/databricks/notebooks/<notebook>
+    except Exception:  # no dbutils (a local run) or no notebook context
+        pass
+    candidates += [Path(p) for p in sys.path if p]
+    for candidate in candidates:
+        if all((candidate / marker).exists() for marker in markers):
+            return candidate
+    raise FileNotFoundError(f"No folder with {', '.join(markers)} was found. Run this notebook from the Git folder.")
+
+
+ROOT = find_repo_root("databricks/notebooks", "src/gdelt_url_rule.py")
 MODULE = ROOT / "src" / "gdelt_url_rule.py"
-assert MODULE.is_file(), f"Not found: {MODULE}. Open this notebook from the Git folder."
 sys.path.insert(0, str(ROOT / "src"))
 import gdelt_url_rule  # noqa: E402
 

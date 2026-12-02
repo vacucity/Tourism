@@ -38,6 +38,7 @@
 
 import io
 import re
+import sys
 import time
 import zipfile
 from pathlib import Path
@@ -52,9 +53,27 @@ spark.sql("CREATE VOLUME IF NOT EXISTS workspace.nps_tourism.exports")
 EXPORTS = Path(globals().get("EXPORTS", "/Volumes/workspace/nps_tourism/exports"))
 OUT = EXPORTS / "queries"
 ZIP = OUT / "queries.zip"
-# The working directory of a notebook is the folder that contains it: <repo>/databricks/notebooks
-QUERIES = Path.cwd().parents[1] / "databricks" / "queries"
-assert QUERIES.is_dir(), f"Not found: {QUERIES}. Open this notebook from the Git folder."
+
+def find_repo_root(*markers):
+    """The root of the Git folder: the first candidate folder that holds every marker path.
+    Run by hand, the working directory is this notebook's folder. In a job task on serverless the working
+    directory is not guaranteed, so the notebook's own workspace path and sys.path are tried as well.
+    The error message names no absolute path: it would show the user folder on the run page."""
+    candidates = [Path.cwd().parent.parent]
+    try:
+        nb_path = dbutils.notebook.entry_point.getDbutils().notebook().getContext().notebookPath().get()
+        nb_path = nb_path if nb_path.startswith("/Workspace") else "/Workspace" + nb_path
+        candidates.append(Path(nb_path).parents[2])  # <root>/databricks/notebooks/<notebook>
+    except Exception:  # no dbutils (a local run) or no notebook context
+        pass
+    candidates += [Path(p) for p in sys.path if p]
+    for candidate in candidates:
+        if all((candidate / marker).exists() for marker in markers):
+            return candidate
+    raise FileNotFoundError(f"No folder with {', '.join(markers)} was found. Run this notebook from the Git folder.")
+
+
+QUERIES = find_repo_root("databricks/notebooks", "databricks/queries") / "databricks" / "queries"
 
 # The tables of 09_star_schema and 10_detail_star: the only tables a query may read
 STAR_TABLES = {
@@ -134,7 +153,7 @@ def check_text(name: str, text: str) -> list[str]:
 
 
 files = sorted(QUERIES.glob("*.sql"))
-assert files, f"no .sql file in {QUERIES}"
+assert files, "no .sql file in databricks/queries"
 texts, read = {}, {}
 for path in files:
     texts[path.stem] = path.read_text(encoding="utf-8").strip().rstrip(";").rstrip()

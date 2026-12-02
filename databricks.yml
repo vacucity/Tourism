@@ -1,0 +1,22 @@
+# Declarative Automation Bundle (formerly Databricks Asset Bundle): the pipeline Job as code.
+#
+# Deploy from the Databricks web UI: in the Git folder, open this file, click the Deployments icon, choose the
+# target dev and click Deploy. Nothing is installed locally. The job itself is in databricks/jobs/nps_pipeline.job.yml.
+#
+# The workspace, the user and the deployment folder are not written here: the deploy takes them from the signed-in
+# user, so the file holds nothing personal.
+
+bundle:
+  name: nps_tourism
+  # The deployment engine. If the Deploy dialog rejects this key (an older CLI in the workspace), delete the line.
+  engine: direct
+
+include:
+  - databricks/jobs/*.job.yml
+
+targets:
+  dev:
+    # Development mode, deployed from the workspace: the job runs the notebooks of this Git folder in place
+    # (no copy is uploaded), its name gets the prefix "[dev <short user name>] ", and it gets a dev tag.
+    mode: development
+    default: true
