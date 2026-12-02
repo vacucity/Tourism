@@ -22,7 +22,7 @@ project on 2026-12-01.
 | Databricks Bronze, Silver and Gold | Built | Notebooks 00–06, run by hand from a Databricks Git folder |
 | Star schema in Databricks | Built: ran on Databricks on 2026-12-01, every gate passed | `09_star_schema` builds `dim_park`, `dim_month`, `fact_park_month`, `fact_park_month_reservations`, `fact_month_gkg` and `fact_park_month_news` from the Gold tables. Gates check the star before the tables are replaced and stop the run on a failure. On Databricks every gate passed, and 6 primary keys and 7 foreign keys were declared. A local PySpark run with `tests/run_notebook_local.py` passes every gate; its `gold_park_month` input is a stand-in with the real 660 keys and synthetic visits, search interest, weather and holiday counts |
 | Detail star in Databricks | Built: ran on Databricks on 2026-12-01, every gate passed | `10_detail_star` adds the detail under the star: one row per reservation with a stay start date (7,537,757 of 7,586,234), per news match (636,731) and per GKG file (403,694), a park x day fact (20,090 rows) and three dimensions. Ten reconciliation gates must show that these add up to the monthly facts of 09 before anything is published. On Databricks every gate passed, and the exported `fact_park_day.csv` equals a recomputation from the private pull in all 20,090 rows. Tested locally before that: a check without Spark recomputed every expected number at full scale, and its roll-ups equal the committed exports; a local PySpark run of 09 then 10 on a sample passed every gate, and four planted faults each stopped such a run before 10 published. See [Detail star in Databricks](#detail-star-in-databricks) |
-| Queries on the star | Written; recomputed at full scale, and run on local PySpark on a sample; not run on Databricks yet | Eight analytic queries in `databricks/queries/`, run by `11_queries`, answer the project question from the star; each result is a small aggregate. `tests/check_queries.py` recomputes all eight without Spark; its full-scale results are in [`docs/queries.md`](docs/queries.md). See [Queries](#queries) |
+| Queries on the star | Built: ran on Databricks on 2026-12-02; the results equal an independent recomputation | Eight analytic queries in `databricks/queries/`, run by `11_queries`, answer the project question from the star; each result is a small aggregate. On Databricks every check passed, and `tests/check_queries.py`, which recomputes all eight without Spark, gives the same values in every cell. The results are in [`docs/star_runs/queries/`](docs/star_runs/queries/) and [`docs/queries.md`](docs/queries.md). See [Queries](#queries) |
 | Snowflake star schema | History: the trial expired | `01`–`05` ran in Snowflake in November and passed: `DIM_PARK`, `DIM_MONTH` and `FACT_PARK_MONTH`, loaded from `gold_park_month`; `FACT_PARK_MONTH_RESERVATIONS`, loaded from `gold_park_month_reservations`. All 11 checks of `05_checks_reservations.sql` passed, and a rerun of the MERGE changed 0 rows. `06_load_news.sql` and `07_checks_news.sql` were written and emulated in DuckDB, never run in Snowflake. The scripts stay in `snowflake/` for reference |
 | Week 8 test A1 (GDELT) | 3 of 4 conditions met | Precision is 34 of 100. Part 2, a pre-registered check of the URL rule on 200 fresh matches, is not met: P = 0.5022 against the bar 0.90, and all five parks are below the bar. 86 of the 200 rows, whose pages showed no text, count as 0. See [`a1_part2_result.md`](docs/week8/a1_part2_result.md) |
 | Week 8 test A2 (reservations) | Passed | Part 1: the load checks pass. Part 2: in a pre-registered forecast test, reservations lowered held-out error in 3 of 5 parks, the minimum the proposal set |
@@ -149,7 +149,7 @@ The notebooks run in order from a Databricks Git folder of this repo, in catalog
 | `08_news_test` | The news forecast test, run once: `news_forecast_summary` (55 rows) and `news_forecast_monthly` (645 rows) |
 | `09_star_schema` | The star schema: `dim_park`, `dim_month`, `fact_park_month`, `fact_park_month_reservations`, `fact_month_gkg` and `fact_park_month_news`. Ran on Databricks on 2026-12-01 |
 | `10_detail_star` | The detail under the star: `dim_date`, `dim_time_of_day`, `dim_facility`, `fact_reservation`, `fact_news_match`, `fact_gkg_file` and `fact_park_day`, and the export `fact_park_day.csv`. Ran on Databricks on 2026-12-01 |
-| `11_queries` | Runs the eight queries of `databricks/queries/` on the star, checks and displays each result, and exports one CSV per query and `queries.zip`. Not run on Databricks yet |
+| `11_queries` | Runs the eight queries of `databricks/queries/` on the star, checks and displays each result, and exports one CSV per query and `queries.zip`. Ran on Databricks on 2026-12-02 |
 
 05 and 06 need the private reservation pull, uploaded by hand to `landing/ridb_reservations/`. 09 needs the Gold
 tables of 03, 05 and 07. 10 needs the Silver tables of 02, 05 and 07 and the tables of 09.
@@ -238,14 +238,17 @@ the SQL editor or as an AI/BI dashboard dataset (not tried yet). Each returns a 
 park or coarser, and public facility names in q05. `databricks/notebooks/11_queries.py` runs every file, checks the
 text (one statement, star tables only) and the result (at most 200 rows, no column named like a row-level column of
 `fact_reservation` or `fact_news_match`), displays it, and exports one CSV
-per query and `queries.zip` to `/Volumes/workspace/nps_tourism/exports/queries/`. **`11_queries` has not run on
-Databricks yet.**
+per query and `queries.zip` to `/Volumes/workspace/nps_tourism/exports/queries/`. It ran on Databricks on
+2026-12-02 from commit a4c66ef, and every check passed. The output is in
+[`docs/star_runs/11_queries.html`](docs/star_runs/11_queries.html) and the eight CSV files are in
+[`docs/star_runs/queries/`](docs/star_runs/queries/).
 
-The results below are the full-scale results of `tests/check_queries.py expect`, an independent recomputation in
-DuckDB and pandas (not the query text) from the private pull, `data/landing` and the committed exports. Each query,
-its techniques and its full result table are in [`docs/queries.md`](docs/queries.md).
+The results below are those of the Databricks run. `tests/check_queries.py`, an independent recomputation in
+DuckDB and pandas (not the query text) from the private pull, `data/landing` and the committed exports, gives
+the same values in every cell. Each query, its techniques and its full result table are in
+[`docs/queries.md`](docs/queries.md).
 
-| Query | Question | Techniques | Full-scale result (`check_queries.py expect`) |
+| Query | Question | Techniques | Result |
 | --- | --- | --- | --- |
 | `q01_fiscal_year_recovery` | Through the 2020 closures and after, did camping and news move with visits, year by year? | Drill-across of six facts at park x fiscal year; `LAG` and `MAX(CASE ...)` over named windows | FY2025 against FY2019 = 100: visits 74.6 (GRCA), 94.6 (GRSM), 96.0 (YOSE), 113.5 (ZION); camping stays 97.3, 143.8, 148.0, 101.5. Campgrounds with camping stays went from 20 to 22 (GRSM) and from 9 to 15 (YOSE) |
 | `q02_otb_lead_times` | How far ahead do camping reservations anticipate a month's visits? | Histogram first, `CROSS JOIN` with a `VALUES` table of cut-offs; `LAG(..., 12)`; `CORR` | In-sample, against the usual calendar month, day-1 camping bookings correlate with visits at 0.49 (ZION), 0.48 (GRSM), 0.23 (GRCA), 0.15 (YOSE), 0.07 (YELL); for independent months, r below about 0.19 (0.30 for YELL's 43 months) cannot be told from 0. 30 days earlier, with 64-77% of the day-1 book in: 0.51, 0.44, 0.35, 0.15, and -0.57 in YELL, whose 43 months include the 2022 flood closure. Against the same month a year earlier, day 1: 0.10 (ZION), 0.32 (GRSM), 0.26 (GRCA), 0.03 (YOSE), -0.31 (YELL) |
@@ -267,6 +270,10 @@ launches (q03, q04, q05). News coverage, as measured by the URL rule (below the 
 (q06, q07), as the descriptive news forecast test found. These are correlations, not causes.
 
 How it was tested, on 2026-12-01 and 2026-12-02:
+- On Databricks on 2026-12-02, from commit a4c66ef, every check of `11_queries` passed and it exported the eight
+  CSV files and `queries.zip`; its 7 cells equal the committed notebook. `tests/check_queries.py compare
+  --results queries.zip` printed `RESULT: the 8 query results match the recomputation`: 243 rows, and the
+  largest relative difference of a double was 0.
 - `tests/check_queries.py expect` recomputed the eight results at full scale. They equal, in every cell, a DuckDB
   run of the unchanged query text on a full-scale stand-in of the star made while the queries were designed (the
   stand-in and its scripts are scratch work, not in the repository). `tests/check_queries.py extras` prints the
@@ -279,8 +286,6 @@ How it was tested, on 2026-12-01 and 2026-12-02:
   earlier attempts did not finish (a config read in 11, since fixed; the local Spark JVM exiting during 10), and the
   three-notebook command under [How to run](#how-to-run), without the scratch step, has not completed a run. Details in
   [`docs/queries.md`](docs/queries.md#what-has-run-locally).
-- After `11_queries` has run on Databricks, `check_queries.py compare --results <folder>/queries.zip` compares its
-  export with the full-scale recomputation.
 
 ### Snowflake star schema (history)
 The star schema was first built in Snowflake. After the Snowflake trial expired, the star schema moved to
@@ -381,8 +386,8 @@ data/landing/            raw feed files and GDELT exports, one pull_date= folder
 data/work/               private local data: RIDB zips, Parquet pulls, GDELT scan database (git-ignored)
 databricks/notebooks/    00_setup ... 11_queries
 databricks/queries/      q01 ... q08: the analytic queries on the star (Spark SQL), run by 11_queries
-docs/                    proposal, GDELT runbook, star schema, Week 8 test results (docs/week8),
-                         superseded proposal drafts (docs/archive)
+docs/                    proposal, GDELT runbook, star schema, queries, Databricks run outputs (docs/star_runs),
+                         Week 8 test results (docs/week8), superseded proposal drafts (docs/archive)
 mysql/                   01_schema.sql, 02_checks.sql
 snowflake/               01_setup.sql, 02_load_star.sql, 03_checks.sql, 04_load_reservations.sql, 05_checks_reservations.sql,
                          06_load_news.sql, 07_checks_news.sql (history, kept for reference)
@@ -534,5 +539,5 @@ The final deadline is December 11, 2026.
 | --- | --- |
 | Nov 16–22 | Done: the URL rule applied to the matched URLs without a rescan, and a fresh sample labelled to check its precision (A1 part 2, not met). GDELT Bronze, Silver and Gold tables built: news per park-month |
 | Nov 23–29 | Done: news coverage, as a share of all GKG records per month, joined the forecast comparison (descriptive, 2 of 5 parks). News fact scripts written for Snowflake (`06_load_news.sql`, `07_checks_news.sql`) and emulated in DuckDB, never run in Snowflake. The Snowflake trial expired, so the star schema moved to Databricks: `09_star_schema` added |
-| Nov 30–Dec 6 | Done on Dec 1: `09_star_schema`, then `10_detail_star`, ran on Databricks with every gate passing, and `fact_park_day.csv` matches `tests/check_detail_star.py compare-export`. Eight analytic queries on the star written (`databricks/queries/`, `11_queries`) and checked locally: recomputed at full scale by `tests/check_queries.py`, and, on Dec 2, run on local PySpark on a sample. Next: run `11_queries` on Databricks, compare its `queries.zip` with `check_queries.py compare`, and commit the result CSVs. Run the notebooks as one Databricks Job, with the notebook gates as data quality checks that fail the run. Build a Databricks dashboard on the star schema, with the query files as datasets |
+| Nov 30–Dec 6 | Done on Dec 1: `09_star_schema`, then `10_detail_star`, ran on Databricks with every gate passing, and `fact_park_day.csv` matches `tests/check_detail_star.py compare-export`. Eight analytic queries on the star written (`databricks/queries/`, `11_queries`) and checked locally: recomputed at full scale by `tests/check_queries.py`, and, on Dec 2, run on local PySpark on a sample. On Dec 2 `11_queries` ran on Databricks, and its `queries.zip` matches `check_queries.py compare`; the result CSVs are in `docs/star_runs/queries/`. Next: run the notebooks as one Databricks Job, with the notebook gates as data quality checks that fail the run. Build a Databricks dashboard on the star schema, with the query files as datasets |
 | Dec 7–11 | The final report and presentation |

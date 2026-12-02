@@ -1,0 +1,11 @@
+park_code,response,spike_days,ordinary_days,spike_avg_tone,ordinary_avg_tone,spike_median_ratio,ordinary_median_ratio,spike_pct_up,ordinary_pct_up,se_pct_up
+GRCA,all reservations,74,2436,-1.66,0.13,0.984,0.996,44.6,48.6,5.8
+GRCA,camping reservations,74,2436,-1.66,0.13,0.979,0.996,41.9,48.6,5.8
+GRSM,all reservations,51,2777,-0.71,0.99,1.043,0.996,54.9,48.5,7.0
+GRSM,camping reservations,51,2761,-0.71,1.0,0.982,0.999,49.0,49.6,7.0
+YELL,all reservations,37,938,-3.12,-0.69,0.996,0.92,48.6,38.5,8.0
+YELL,camping reservations,33,722,-3.23,-0.55,0.913,0.974,30.3,44.6,8.7
+YOSE,all reservations,77,2373,-1.51,-0.18,0.961,0.956,45.5,44.2,5.7
+YOSE,camping reservations,76,2351,-1.51,-0.18,0.948,0.964,38.2,43.6,5.7
+ZION,all reservations,45,2849,-1.36,0.72,0.998,0.994,46.7,47.7,7.4
+ZION,camping reservations,45,2849,-1.36,0.72,0.998,0.984,46.7,44.7,7.4

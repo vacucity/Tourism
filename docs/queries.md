@@ -4,20 +4,20 @@ Eight queries answer the project question from the warehouse: do reservation act
 explain or anticipate monthly visits to YELL, YOSE, GRCA, ZION and GRSM? Each query is one file in
 [`databricks/queries/`](../databricks/queries/), in plain Spark SQL. Each reads only the 13 star tables of
 `09_star_schema` and `10_detail_star`, by their full names (`workspace.nps_tourism.<table>`), so that a file can run
-unchanged in a notebook, in the SQL editor or as the dataset of an AI/BI dashboard. None of the three has been tried
-on Databricks yet (see the status below). Each returns an aggregate small enough for a slide: per park, park x fiscal
-year, park x cut-off, park x response or park x season x night type.
+unchanged in a notebook, in the SQL editor or as the dataset of an AI/BI dashboard. On Databricks they have run in
+the notebook; the SQL editor and a dashboard have not been tried yet. Each returns an aggregate small enough for a
+slide: per park, park x fiscal year, park x cut-off, park x response or park x season x night type.
 
 `databricks/notebooks/11_queries.py` runs every file, checks it and its result, displays the result and exports
 one CSV per query plus `queries.zip` to `/Volumes/workspace/nps_tourism/exports/queries/`.
 `tests/check_queries.py` recomputes the eight results without Spark and without the query text.
 
-**Status on 2026-12-02: `11_queries` has not run on Databricks yet.** The results in this document are the
-full-scale results of `tests/check_queries.py expect`: an independent recomputation in DuckDB and pandas from the
-private reservation pull, `data/landing` and the committed Gold exports. They are not output of the queries on
-Databricks. After 11 has run, `check_queries.py compare` checks its exported CSVs against the same recomputation.
-What has run locally is listed at the end of this document. The results are correlations and counts: they do not
-show that one series causes another.
+**Status on 2026-12-02: `11_queries` ran on Databricks, and every check passed.** The query results in this
+document are the eight CSV files it exported, in [`star_runs/queries/`](star_runs/queries/).
+`tests/check_queries.py`, an independent recomputation in DuckDB and pandas from the private reservation pull,
+`data/landing` and the committed Gold exports, gives the same values in every cell (see
+[Run on Databricks](#run-on-databricks)). The results are correlations and counts: they do not show that one
+series causes another.
 
 | File | Question | SQL techniques | Rows |
 | --- | --- | --- | --- |
@@ -54,7 +54,7 @@ on their own and then joined; `fact_month_gkg` is summed to the fiscal year only
 `COUNT(DISTINCT facility_key)` per year. Indexes are 100 x the year / FY2019 through `MAX(CASE ...)` over a
 per-park window, and the year-over-year change is `LAG` over the yearly sums.
 
-**Result** (`check_queries.py expect`, 50 rows):
+**Result** ([CSV](star_runs/queries/q01_fiscal_year_recovery.csv), 50 rows):
 
 | | GRCA | GRSM | YELL | YOSE | ZION |
 | --- | --- | --- | --- | --- | --- |
@@ -94,7 +94,7 @@ with log visits, from naive to strict: raw; against the park's mean for the same
 (`otb_complete = 1`) without the 2020-03..2020-12 closure window that A2 left out: 110 months per park, 43 for YELL
 (2022-03..2025-09).
 
-**Result** (`check_queries.py expect`, 30 rows), in the order GRCA / GRSM / YELL / YOSE / ZION:
+**Result** ([CSV](star_runs/queries/q02_otb_lead_times.csv), 30 rows), in the order GRCA / GRSM / YELL / YOSE / ZION:
 
 | Cut-off | Share of the day-1 book already in | Correlation against the usual calendar month | Correlation against the same month a year earlier |
 | --- | --- | --- | --- |
@@ -137,7 +137,7 @@ time zone. The inner join to `dim_time_of_day` keeps the files with order times 
 aggregation (day of month x hour, then hour) with `ROW_NUMBER` picks the busiest hour and the two busiest cells
 from the data; exact `percentile()` gives the median `lead_days` inside and outside the busiest hour of the day.
 
-**Result** (`check_queries.py expect`, 5 rows):
+**Result** ([CSV](star_runs/queries/q03_release_rush.csv), 5 rows):
 
 | Park | Timed camping reservations | Busiest hour of the day (PT), share | Busiest hour of the month, share | In its first 15 minutes | Next-busiest hour of the month | Median lead days, busiest hour of the day / other hours |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -170,7 +170,7 @@ year to year, a fixed "usual" booking level, A2's baseline, drifts.
 by park and fiscal year of the stay. A drill-across join to `fact_park_month_reservations` on its unique
 park x month key keeps the complete months only, without fan-out. `share_on_books_day1 = SUM(is_otb) / COUNT(*)`.
 
-**Result** (`check_queries.py expect`, 44 rows: GRCA, GRSM, YOSE and ZION for FY2016-FY2025, YELL for
+**Result** ([CSV](star_runs/queries/q04_lead_time_percentiles.csv), 44 rows: GRCA, GRSM, YOSE and ZION for FY2016-FY2025, YELL for
 FY2022-FY2025, FY2022 = 2022-03..09). Median lead days:
 
 | Park | FY2016 | FY2017 | FY2018 | FY2019 | FY2020 | FY2021 | FY2022 | FY2023 | FY2024 | FY2025 |
@@ -205,7 +205,7 @@ park x fiscal year on its own; `HAVING COUNT(*) = 12` keeps whole years of visit
 program families of 05. `ROW_NUMBER` over an aggregate picks the busiest non-camping facility (public
 Recreation.gov name from `dim_facility`). Changes are recomputed from the yearly sums with `LAG`.
 
-**Result** (`check_queries.py expect`, 50 rows, 18 columns), selected rows:
+**Result** ([CSV](star_runs/queries/q05_program_mix.csv), 50 rows, 18 columns), selected rows:
 
 | Park, FY | Visits change | All reservations | Change | Non-camping share | Busiest non-camping program |
 | --- | --- | --- | --- | --- | --- |
@@ -249,7 +249,7 @@ day within 7 days on either side. The response is the reservations ordered in th
 (one of each weekday on both sides), when at least 20 were ordered before; days 2015-04-01..2024-12-31.
 `se_pct_up` is the standard error of the spike share if spikes behaved like ordinary days.
 
-**Result** (`check_queries.py expect`, 10 rows). Share of days whose orders rose, spike days against ordinary days:
+**Result** ([CSV](star_runs/queries/q06_news_spike_bookings.csv), 10 rows). Share of days whose orders rose, spike days against ordinary days:
 
 | Park | Spike days (all / camping) | All reservations | Camping reservations | Mean tone, spike / ordinary days |
 | --- | --- | --- | --- | --- |
@@ -286,7 +286,7 @@ are taken minus the park's mean for the same calendar month. `REGR_SLOPE` and `R
 remove from last month's news the part that bookings predict; the squared correlation of visits with the rest is the
 R^2 that news adds (the squared semi-partial correlation). Same sample as Q02.
 
-**Result** (`check_queries.py expect`, 5 rows):
+**Result** ([CSV](star_runs/queries/q07_signal_comparison.csv), 5 rows):
 
 | Park | Months | Bookings at day 1 | News, last month | Search, last month | Site-nights, same month | News, same month | R^2 bookings | R^2 added by news |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -325,7 +325,7 @@ type each night.
 ordinary Sun-Thu night of the same park and month (a baseline joined back; park-months under 20 site-nights are left
 out). The pooled uplift is a ratio of sums; median, p10 and p90 are exact percentiles of the night-level ratios.
 
-**Result** (`check_queries.py expect`, 49 rows). Pooled uplift against the ordinary Sun-Thu night of the same
+**Result** ([CSV](star_runs/queries/q08_holiday_night_occupancy.csv), 49 rows). Pooled uplift against the ordinary Sun-Thu night of the same
 park-month, in the order GRCA / GRSM / YELL / YOSE / ZION:
 
 | Night | Jun-Aug | Sep-May |
@@ -401,10 +401,21 @@ and FY2025 at the campgrounds that already had camping stays in FY2019 (Q01, Clo
 YELL without its five flood months 2022-06..2022-10 (Q02, Q07, Closing the loop). On 2026-12-02 it printed the
 values quoted here, and its totals equal Q01's camping stays.
 
+## Run on Databricks
+
+On 2026-12-02 `11_queries` ran on Databricks from commit a4c66ef, on the 13 star tables of 09 and 10; its 7 cells
+equal the committed notebook. Every check passed for the 8 queries, with ANSI mode on, and it wrote the eight CSV
+files and `queries.zip` and read them back. The three code cells took 105 s. The output is in
+[`star_runs/11_queries.html`](star_runs/11_queries.html), where the user folder of the workspace path that cell 2
+prints is replaced by `<user>`. The eight CSV files are in [`star_runs/queries/`](star_runs/queries/).
+
+`tests/check_queries.py compare` printed `RESULT: the 8 query results match the recomputation` for `queries.zip`
+and for the committed CSV folder: 243 rows, and the largest relative difference of a double was 0.
+
 ## What has run locally
 
-`11_queries` has not run on Databricks, in the SQL editor or in a dashboard. What has run locally:
-- 2026-12-02: `tests/check_queries.py expect` at full scale gave the results in this document.
+Before the Databricks run, these ran locally:
+- 2026-12-02: `tests/check_queries.py expect` at full scale, with the values that the Databricks run then matched.
 - 2026-12-01: `11_queries` on local PySpark 4.3.0 on empty temporary views with the schemas of the 13 star tables
   (a scratch script, not in the repository). Spark accepted all eight query texts, and every cell of 11 ran, the
   export and the read-backs included. With empty views this checks the SQL and the notebook code, not the results.

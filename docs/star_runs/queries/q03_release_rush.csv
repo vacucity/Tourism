@@ -1,0 +1,6 @@
+park_code,timed_camping_reservations,busiest_hour_pt,busiest_hour_pct,busiest_cell_day_of_month,busiest_cell_hour_pt,busiest_cell_pct,busiest_cell_first_15min_pct,second_cell_pct,median_lead_days_busiest_hour,median_lead_days_other_hours
+GRCA,490422,7,8.12,15,7,0.41,0.19,0.36,181.0,39.0
+GRSM,496530,7,10.08,1,7,0.4,0.19,0.4,91.0,23.0
+YELL,87526,7,22.6,24,7,5.06,3.47,1.15,90.0,30.0
+YOSE,863542,7,36.97,15,7,29.6,20.04,1.97,131.0,8.0
+ZION,379445,7,21.4,1,7,0.88,0.61,0.79,15.0,24.0

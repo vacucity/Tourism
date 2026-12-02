@@ -140,7 +140,7 @@ for path in files:
     texts[path.stem] = path.read_text(encoding="utf-8").strip().rstrip(";").rstrip()
     read[path.stem] = check_text(path.stem, texts[path.stem])
     print(f"{path.stem}: reads {', '.join(read[path.stem])}")
-print(f"{len(files)} query files in {QUERIES}: each is one query on the star tables only")
+print(f"{len(files)} query files in databricks/queries: each is one query on the star tables only")
 
 # COMMAND ----------
 

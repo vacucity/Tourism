@@ -1,0 +1,50 @@
+park_code,season,night_type,nights,avg_site_nights,pooled_uplift,median_uplift,p10_uplift,p90_uplift
+GRCA,Jun-Aug,1 Sun-Thu night,694,449.0,1.0,1.0,0.91,1.09
+GRCA,Jun-Aug,2 Fri or Sat night,289,474.0,1.05,1.03,0.96,1.22
+GRCA,Jun-Aug,3 night before a long-weekend holiday,10,531.0,1.15,1.06,1.03,1.5
+GRCA,Jun-Aug,4 night before a midweek holiday,7,528.0,1.05,1.06,0.93,1.18
+GRCA,Jun-Aug,5 night of a holiday,12,551.0,1.08,1.05,1.01,1.29
+GRCA,Sep-May,1 Sun-Thu night,1466,332.0,1.0,1.01,0.64,1.29
+GRCA,Sep-May,2 Fri or Sat night,634,358.0,1.09,1.1,0.85,1.59
+GRCA,Sep-May,3 night before a long-weekend holiday,48,385.0,1.21,1.22,1.07,1.59
+GRCA,Sep-May,4 night before a midweek holiday,15,205.0,1.59,1.68,0.89,2.0
+GRCA,Sep-May,5 night of a holiday,60,338.0,1.19,1.16,0.9,2.28
+GRSM,Jun-Aug,1 Sun-Thu night,694,638.0,1.0,1.0,0.82,1.17
+GRSM,Jun-Aug,2 Fri or Sat night,289,840.0,1.31,1.27,1.14,1.68
+GRSM,Jun-Aug,3 night before a long-weekend holiday,10,998.0,1.3,1.26,1.06,1.63
+GRSM,Jun-Aug,4 night before a midweek holiday,7,892.0,1.27,1.35,1.05,1.43
+GRSM,Jun-Aug,5 night of a holiday,12,893.0,1.19,1.16,1.03,1.5
+GRSM,Sep-May,1 Sun-Thu night,1306,350.0,1.0,1.01,0.54,1.45
+GRSM,Sep-May,2 Fri or Sat night,568,512.0,1.46,1.46,0.84,2.37
+GRSM,Sep-May,3 night before a long-weekend holiday,46,689.0,1.72,1.84,1.15,2.51
+GRSM,Sep-May,4 night before a midweek holiday,10,212.0,1.25,1.27,0.99,1.52
+GRSM,Sep-May,5 night of a holiday,49,485.0,1.19,1.16,0.85,1.81
+YELL,Jun-Aug,1 Sun-Thu night,310,250.0,1.0,1.0,0.75,1.39
+YELL,Jun-Aug,2 Fri or Sat night,131,255.0,1.02,1.01,0.82,1.39
+YELL,Jun-Aug,3 night before a long-weekend holiday,7,284.0,1.18,1.04,1.02,1.62
+YELL,Jun-Aug,4 night before a midweek holiday,4,334.0,1.25,1.29,1.08,1.44
+YELL,Jun-Aug,5 night of a holiday,8,292.0,1.24,1.23,1.04,1.57
+YELL,Sep-May,1 Sun-Thu night,281,124.0,1.0,0.97,0.0,1.82
+YELL,Sep-May,2 Fri or Sat night,123,133.0,1.08,0.98,0.01,1.93
+YELL,Sep-May,3 night before a long-weekend holiday,11,179.0,1.41,1.35,0.97,2.63
+YELL,Sep-May,5 night of a holiday,12,192.0,1.37,1.31,1.07,2.51
+YOSE,Jun-Aug,1 Sun-Thu night,694,1024.0,1.0,1.0,0.92,1.08
+YOSE,Jun-Aug,2 Fri or Sat night,289,1019.0,0.99,0.98,0.89,1.09
+YOSE,Jun-Aug,3 night before a long-weekend holiday,10,988.0,0.95,0.94,0.84,1.02
+YOSE,Jun-Aug,4 night before a midweek holiday,7,1039.0,0.96,0.96,0.91,1.01
+YOSE,Jun-Aug,5 night of a holiday,12,997.0,0.97,0.97,0.91,1.0
+YOSE,Sep-May,1 Sun-Thu night,1827,423.0,1.0,1.0,0.56,1.43
+YOSE,Sep-May,2 Fri or Sat night,797,462.0,1.1,1.13,0.75,2.08
+YOSE,Sep-May,3 night before a long-weekend holiday,69,508.0,1.21,1.28,0.96,2.7
+YOSE,Sep-May,4 night before a midweek holiday,19,220.0,1.2,1.2,0.83,2.06
+YOSE,Sep-May,5 night of a holiday,81,452.0,1.14,1.15,0.88,1.97
+ZION,Jun-Aug,1 Sun-Thu night,694,320.0,1.0,1.0,0.95,1.05
+ZION,Jun-Aug,2 Fri or Sat night,289,323.0,1.01,1.01,0.95,1.06
+ZION,Jun-Aug,3 night before a long-weekend holiday,10,349.0,1.02,1.02,0.96,1.12
+ZION,Jun-Aug,4 night before a midweek holiday,7,316.0,1.04,1.03,0.99,1.08
+ZION,Jun-Aug,5 night of a holiday,12,347.0,1.04,1.05,0.99,1.09
+ZION,Sep-May,1 Sun-Thu night,1582,255.0,1.0,1.0,0.78,1.2
+ZION,Sep-May,2 Fri or Sat night,686,268.0,1.06,1.04,0.94,1.37
+ZION,Sep-May,3 night before a long-weekend holiday,56,266.0,1.15,1.09,0.97,1.75
+ZION,Sep-May,4 night before a midweek holiday,15,245.0,1.21,1.23,1.04,1.55
+ZION,Sep-May,5 night of a holiday,64,258.0,1.11,1.06,0.95,1.53
