@@ -393,7 +393,9 @@ days of the 132 months.
   day without a holiday.
 - `dim_time_of_day`: the 96 quarter-hours of a UTC day. The GDELT keys are cut from the `file_ts` text, so no time
   zone enters them; the order slot is computed with the session time zone set to UTC. Local time (7 a.m. Pacific) is
-  a conversion in the query, with `from_utc_timestamp`.
+  a conversion in the query: `make_timestamp_ntz` rebuilds the UTC instant, and
+  `convert_timezone('UTC', 'America/Los_Angeles', ...)` converts it, as `databricks/queries/q03_release_rush.sql`
+  does. On a `TIMESTAMP_NTZ` the session time zone plays no part.
 - `dim_facility`: one row per facility, with its cleaned name (05) and its park. `facility_key` = the rank of
   `facility_id`, the rule of `park_key` in 09. It is not exported; the names of its 51 campgrounds are already in
   the committed `gold_facility_month_camping.csv`.
@@ -589,6 +591,7 @@ Databricks.
 - The reservation counts of `fact_park_day` are NULL after 2025-09-30, the news counts on days without an ok GKG
   file. `SUM` skips NULLs, so a total over such days is not a full count; a month whose days are all NULL sums to
   NULL, as its row in 09 is.
-- `order_time_key` and `file_time_key` are UTC slots. For local time, rebuild the timestamp from the date and the slot
-  and convert it with `from_utc_timestamp(..., 'America/Los_Angeles')` before grouping.
+- `order_time_key` and `file_time_key` are UTC slots. For local time, rebuild the UTC instant from the date and the
+  slot with `make_timestamp_ntz` and convert it with `convert_timezone('UTC', 'America/Los_Angeles', ...)` before
+  grouping, as `q03_release_rush.sql` does; on a `TIMESTAMP_NTZ` the session time zone plays no part.
 - Visits are monthly only: compare a day measure with visits after summing it to the month.

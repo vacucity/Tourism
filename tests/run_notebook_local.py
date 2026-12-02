@@ -1,17 +1,18 @@
 """Run a Databricks notebook (.py source format) cell by cell on local PySpark, for tests and CI.
 
-Written for databricks/notebooks/07_gdelt_news.py, 08_news_test.py, 09_star_schema.py and 10_detail_star.py. The
-notebook's own code runs; only what local Spark cannot do is replaced:
+Written for databricks/notebooks/07_gdelt_news.py, 08_news_test.py, 09_star_schema.py, 10_detail_star.py and
+11_queries.py. The notebook's own code runs; only what local Spark cannot do is replaced:
 - %md cells are skipped. %sql cells are split into statements and run with spark.sql(). Python cells run with exec(),
   in order, in one namespace, as on Databricks.
-- --notebook can be given more than once (for 09 then 10): the notebooks run in that order in one SparkSession, each
+- --notebook can be given more than once (for 09, 10, 11): the notebooks run in that order in one SparkSession, each
   in a fresh namespace, as separate notebooks attached to one cluster are. The temporary views that one notebook
   creates (its "tables") stay in the session for the next. The run stops at the first cell that fails.
 - Local Spark has no Unity Catalog and no Delta, so every table becomes a temporary view of the session:
   - DataFrameWriter.saveAsTable(name)                       -> DataFrame.createOrReplaceTempView(name)
   - CREATE OR REPLACE TABLE <name> COMMENT '<text>' AS <query> -> CREATE OR REPLACE TEMP VIEW <name> AS <query>
   - USE ..., CREATE SCHEMA ... and CREATE VOLUME ...         -> skipped
-  - SELECT ... and WITH ... queries                          -> run unchanged
+  - SELECT ... and WITH ... queries                          -> run unchanged, except that a table named in full
+    as workspace.nps_tourism.<table> (the query files that 11 runs) becomes <table>, the temporary view
   - CREATE OR REPLACE TEMP VIEW <name> AS <query> (09's views) -> run unchanged
   Every statement, from a %sql cell or from spark.sql() in a Python cell, must have one of these forms. Any other
   statement stops the run, so nothing else is rewritten without notice.
@@ -23,7 +24,8 @@ notebook's own code runs; only what local Spark cannot do is replaced:
   <out>/exports, True with --test-flags (else False), and True. With --flags, FLAGS (the precision flags that 08
   reads) is defined too. 09 and 10 read LOCAL and then skip the statements that only Unity Catalog runs (dropping
   and declaring PRIMARY KEY and FOREIGN KEY constraints, column comments, NOT NULL, the information_schema
-  read-back); 07 and 08 do not read it. 10 writes its export to EXPORTS, as 07 does.
+  read-back); 07 and 08 do not read it. 10 writes its export to EXPORTS, as 07 does; 11 writes its exports to
+  EXPORTS/queries.
 - gold_park_month (03_gold builds it on Databricks) is a view of its 660 keys and month_start, read from
   docs/week8/a2_inputs/a2_inputs_park_month.csv with usecols, so the visitors column is never loaded. The keys must
   be the 5 parks x 2015-01..2025-12 grid that this script builds. That is all 07 reads from it.
@@ -66,6 +68,9 @@ From the repository root, with Java 17 or 21 (JAVA_HOME):
   uv run ... python -I tests/run_notebook_local.py --notebook databricks/notebooks/09_star_schema.py \\
       --notebook databricks/notebooks/10_detail_star.py --all-columns --table <name>=<csv> (the eight tables that
       tests/check_detail_star.py sample writes to data/work/detail_local/<folder>) --out data/work/detail_local/<run>
+  The same with a third --notebook databricks/notebooks/11_queries.py runs the query files of databricks/queries on
+      the star of the sample (--out under data/work, e.g. data/work/query_local/<run>); tests/check_queries.py
+      compare --sample-dir then checks the exported results.
 The exports and Spark's scratch files go under --out. Exit code 0 when every cell ran, 1 otherwise (also when the
 run is refused).
 """
@@ -102,6 +107,8 @@ CREATE_SCHEMA_OR_VOLUME = re.compile(r"CREATE\s+(SCHEMA|VOLUME)\s", re.I)
 # The COMMENT text is one literal without quotes or backslashes, so the pattern cannot end inside it
 CREATE_TABLE_AS = re.compile(rf"CREATE\s+OR\s+REPLACE\s+TABLE\s+({NAME})\s+COMMENT\s+'[^'\\]*'\s+AS\s", re.I)
 QUERY = re.compile(r"(SELECT|WITH)\s", re.I)
+# A star table named in full in a query: local Spark has temporary views only, which have no catalog or schema
+QUALIFIED = re.compile(rf"\bworkspace\.nps_tourism\.({NAME})\b", re.I)
 CREATE_TEMP_VIEW = re.compile(rf"CREATE\s+OR\s+REPLACE\s+TEMP\s+VIEW\s+{NAME}\s+AS\s", re.I)
 
 # --table stand-ins: the columns that the notebooks read, with the types of the Databricks tables
@@ -236,6 +243,10 @@ class Rewriter:
             self.forms["CREATE OR REPLACE TABLE ... COMMENT ... AS -> CREATE OR REPLACE TEMP VIEW ... AS"] += 1
             return f"CREATE OR REPLACE TEMP VIEW {m.group(1)} AS\n{text[m.end():]}"
         if QUERY.match(text):
+            local, n = QUALIFIED.subn(r"\1", text)
+            if n:
+                self.forms["SELECT/WITH query: workspace.nps_tourism.<table> -> <table> (temporary view)"] += 1
+                return local
             self.forms["SELECT/WITH query: unchanged"] += 1
             return text
         if CREATE_TEMP_VIEW.match(text):
@@ -579,9 +590,11 @@ def main() -> int:
         for form, n in sorted(rewriter.forms.items()):
             print(f"  {n:>3}  {form}")
         print(f"  display() calls: {len(display_calls)}")
-        for f in sorted(exports.glob("*.csv")):
+        for f in sorted(exports.rglob("*.csv")):
             rows = sum(1 for _ in f.open(encoding="utf-8")) - 1
-            print(f"  export {f.name}: {rows} rows, {f.stat().st_size:,} bytes")
+            print(f"  export {f.relative_to(exports).as_posix()}: {rows} rows, {f.stat().st_size:,} bytes")
+        for f in sorted(exports.rglob("*.zip")):
+            print(f"  export {f.relative_to(exports).as_posix()}: {f.stat().st_size:,} bytes")
         session.stop()
     return status
 
