@@ -10,7 +10,12 @@ Cases:
 - failed: reservations fails a gate, the three tasks after it are Upstream failed, and the run is Failed;
 - repaired: the failed run after one repair that reran reservations and the three tasks after it (counted with
   their last attempts, so reservations no longer overlaps export_gold: at most 2 tasks at once);
-- leak: a task key holds the user's short name, so the notebook must stop before it writes anything.
+- leak: a task key holds the user's short name, so the notebook must stop before it writes anything;
+- not a Git folder: repos.get finds no Git folder for the notebook's folder, so the notebook must stop before it
+  writes anything.
+
+As the workspace answered on 2026-12-02, get_status reports the Git folder as a DIRECTORY, and repos.get with its
+object_id returns the branch and commit; the stand-in answers the same way.
 
 From the repository root (the pinned versions of CI):
   uv run --no-project --python 3.12 --with pandas==2.2.3 --with databricks-sdk==0.67.0 python -I tests/check_job_report.py
@@ -23,6 +28,7 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
+from databricks.sdk.errors import NotFound
 from databricks.sdk.service import iam, jobs, workspace
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -94,7 +100,7 @@ REPAIRED = run_of(FIRST + [task_run(k, nb, deps, s + 2000, e + 2000, "SUCCESS", 
 class StandIn:
     """The parts of WorkspaceClient that the notebook calls."""
 
-    def __init__(self, run_dict, job_name="[dev someone] nps_tourism_pipeline"):
+    def __init__(self, run_dict, job_name="[dev someone] nps_tourism_pipeline", git_folder=True):
         run = jobs.Run.from_dict(run_dict)
         job = jobs.BaseJob.from_dict({"job_id": JOB_ID, "creator_user_name": USER,
                                       "settings": {"name": job_name, "tags": {"project": "nps_tourism", "dev": "someone"}}})
@@ -111,11 +117,19 @@ class StandIn:
             return run
 
         self.jobs = SimpleNamespace(list=lambda **kwargs: iter([other, job]), list_runs=list_runs, get_run=get_run)
+        # As the workspace answered on 2026-12-02: get_status reports a Git folder under /Users as a DIRECTORY, and
+        # repos.get(object_id) returns its branch and commit. For a plain folder repos.get raises NotFound.
         self.workspace = SimpleNamespace(get_status=lambda path: workspace.ObjectInfo.from_dict(
-            {"object_type": "REPO", "object_id": 55, "path": f"/Users/{USER}/Tourism"}))
-        self.repos = SimpleNamespace(get=lambda repo_id: workspace.GetRepoResponse.from_dict(
-            {"id": repo_id, "head_commit_id": "0123456789abcdef0123456789abcdef01234567", "branch": "main",
-             "path": f"/Users/{USER}/Tourism", "url": "https://github.com/someone/repo"}))
+            {"object_type": "DIRECTORY", "object_id": 55, "path": f"/Users/{USER}/Tourism"}))
+
+        def get_repo(repo_id):
+            if not git_folder:
+                raise NotFound(f"Repo {repo_id} does not exist in {HOST} for {USER}")
+            return workspace.GetRepoResponse.from_dict(
+                {"id": repo_id, "head_commit_id": "0123456789abcdef0123456789abcdef01234567", "branch": "main",
+                 "path": f"/Users/{USER}/Tourism", "url": "https://github.com/someone/repo"})
+
+        self.repos = SimpleNamespace(get=get_repo)
         self.current_user = SimpleNamespace(me=lambda: iam.User.from_dict({"userName": USER}))
         self.config = SimpleNamespace(host=HOST)
 
@@ -193,6 +207,19 @@ def main() -> int:
             print("leak: stopped before writing: ok")
         else:
             raise AssertionError("leak: the short name in a task key was not caught")
+
+    # A plain folder, not a Git folder: no commit to record, so the notebook must stop before it writes anything,
+    # with a message that names no path, user or host
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            run_notebook(StandIn(SUCCESS, git_folder=False), tmp)
+        except AssertionError as e:
+            assert "not in a Git folder" in str(e), f"not a Git folder: stopped for another reason: {e}"
+            assert not any(bad in str(e).lower() for bad in ("@", "someone", "dbc-0000")), f"message leaks: {e}"
+            assert not any(Path(tmp).iterdir()), "not a Git folder: a file was written"
+            print("not a Git folder: stopped before writing: ok")
+        else:
+            raise AssertionError("not a Git folder: the notebook did not stop")
     print("job run report check passed")
     return 0
 

@@ -361,8 +361,10 @@ How it was tested, on 2026-12-02, locally (not on Databricks):
   0.33.0 (`check-jsonschema --schemafile jsonschema.json databricks.yml databricks/jobs/nps_pipeline.job.yml`), and
   a misspelled task key fails it.
 - `tests/check_job_report.py` runs the report notebook against a stand-in Jobs API built from `databricks-sdk`
-  0.67.0 and 0.122.0 (serverless environments 5 and 6): a successful run, a failed run, a repaired run and a leak.
-  User names, paths and the workspace address are in the stand-in answers; none reaches the written files.
+  0.67.0 and 0.122.0 (serverless environments 5 and 6): a successful run, a failed run, a repaired run, a leak and a
+  folder that is not a Git folder. User names, paths and the workspace address are in the stand-in answers; none
+  reaches the written files. The stand-in answers like the workspace did on 2026-12-02: `get_status` reports the Git
+  folder as a directory, and `repos.get` with its object id returns the branch and commit.
 - `01_bronze`, `02_silver` and `03_gold` ran on local PySpark 4.3.0 with `tests/run_notebook_local.py` on the
   committed `data/landing`: every cell ran, and every gate of 02 and 03 passed. Four copies of 02 or 03, each with
   one planted fault (a year without holidays, a duplicate search-interest row, a month missing for one park,

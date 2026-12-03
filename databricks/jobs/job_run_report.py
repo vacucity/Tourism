@@ -28,7 +28,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from databricks.sdk import WorkspaceClient
-from databricks.sdk.service.workspace import ObjectType
 
 JOB_NAME = "nps_tourism_pipeline"  # the name in databricks/jobs/nps_pipeline.job.yml, before the dev prefix
 JOB_TAG = ("project", "nps_tourism")
@@ -144,9 +143,14 @@ for _, step in events:  # at equal times an end (-1) sorts before a start (+1)
 repairs = sum(1 for item in (run.repair_history or []) if item.type and item.type.value == "REPAIR")
 
 # The commit of the Git folder now (the job ran the notebooks of this folder)
+# A Git folder under /Users is reported by get_status as a DIRECTORY (seen on 2026-12-02); its object_id is the
+# id that repos.get takes, and repos.get returns its branch and commit
 info = w.workspace.get_status(ROOT.as_posix().removeprefix("/Workspace"))
-assert info.object_type == ObjectType.REPO, "this notebook is not in a Git folder"
-repo = w.repos.get(info.object_id)
+try:
+    repo = w.repos.get(info.object_id)
+except Exception as e:  # the folder is not a Git folder
+    raise AssertionError(f"this notebook is not in a Git folder (repos.get: {type(e).__name__})") from None
+assert repo.head_commit_id, "the Git folder has no commit"
 
 starts = [t.start_time for t in last.values() if t.start_time]
 ends = [t.end_time for t in last.values() if t.end_time]
