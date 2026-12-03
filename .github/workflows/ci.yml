@@ -88,6 +88,20 @@ jobs:
             test "$(tail -n 1 "$RUNNER_TEMP/job_report_$sdk.log")" = "job run report check passed"
           done
 
+      # The AI/BI dashboard as code: the file equals a build of its sources, the file and SQL rules with planted
+      # faults, and the comparison of dataset results on the results the committed files imply
+      - name: Dashboard file and datasets (src/dashboard_build.py; tests/check_dashboard.py)
+        run: |
+          uv run --no-project --python 3.12 python -I src/dashboard_build.py --check \
+            | tee "$RUNNER_TEMP/dashboard_build.log"
+          test "$(tail -n 1 "$RUNNER_TEMP/dashboard_build.log")" = "dashboard file matches its sources"
+          uv run --no-project --python 3.12 --with sqlglot==30.37.0 \
+            python -I tests/check_dashboard.py structure | tee "$RUNNER_TEMP/dashboard_structure.log"
+          test "$(tail -n 1 "$RUNNER_TEMP/dashboard_structure.log")" = "dashboard structure OK"
+          uv run --no-project --python 3.12 --with pandas==2.2.3 \
+            python -I tests/check_dashboard.py compare --selftest | tee "$RUNNER_TEMP/dashboard_compare.log"
+          test "$(tail -n 1 "$RUNNER_TEMP/dashboard_compare.log")" = "compare selftest OK"
+
   notebooks-01-03-local:
     name: notebooks-01-03-local
     runs-on: ubuntu-latest

@@ -28,8 +28,8 @@ project on 2026-12-01.
 | Week 8 test A2 (reservations) | Passed | Part 1: the load checks pass. Part 2: in a pre-registered forecast test, reservations lowered held-out error in 3 of 5 parks, the minimum the proposal set |
 | News forecast test | Descriptive, marked below the precision bar | A pre-registered test with A2's model and the news signal swapped in, run once on Databricks on 2026-11-28. News coverage of the month before lowered held-out error in 2 of 5 parks, YOSE (MAPE 8.08 against 8.19) and ZION (12.31 against 12.40); 3 were needed. The URL rule's precision P = 0.5022 is below the 0.90 bar, so the whole result is marked below the bar. See [`news_test_result.md`](docs/week8/news_test_result.md) |
 | Databricks Job | Defined as a bundle; not yet deployed or run | `databricks.yml` and `databricks/jobs/nps_pipeline.job.yml` define one job of 10 notebook tasks, 00 to 11 without the run-once tests 06 and 08. A failed gate fails its task, and the tasks after it do not run. `tests/check_job_yaml.py` checks the definition offline. See [Databricks Job](#databricks-job) |
-| Dashboard | Not built yet | It will be built in Databricks, on the star schema. See [Next steps](#next-steps) |
-| CI with GitHub Actions | Passing | `.github/workflows/ci.yml`, see [CI](#ci). Both jobs passed on GitHub in runs #1 to #3 (commits e8d79ec, 7288c47, 4017558). The job `notebooks-01-03-local` and the two Job checks of `offline-checks`, added on 2026-12-02, have not run on GitHub yet |
+| Dashboard | Built as code; not yet imported or run on Databricks | `src/dashboard_build.py` writes `databricks/dashboard/nps_tourism.lvdash.json`, an AI/BI dashboard of 3 pages and 14 widgets on 9 datasets: six SQL files in `databricks/dashboard/datasets/` and the queries q02, q03 and q07. `12_dashboard_check` runs the nine datasets on Databricks and compares them with committed files; `tests/check_dashboard.py` checks the file offline. See [Dashboard](#dashboard) |
+| CI with GitHub Actions | Passing | `.github/workflows/ci.yml`, see [CI](#ci). Both jobs passed on GitHub in runs #1 to #3 (commits e8d79ec, 7288c47, 4017558). The job `notebooks-01-03-local`, the two Job checks and the dashboard check of `offline-checks`, added on 2026-12-02, have not run on GitHub yet |
 
 ## Data
 
@@ -152,10 +152,11 @@ The notebooks run in order from a Databricks Git folder of this repo, in catalog
 | `09_star_schema` | The star schema: `dim_park`, `dim_month`, `fact_park_month`, `fact_park_month_reservations`, `fact_month_gkg` and `fact_park_month_news`. Ran on Databricks on 2026-12-01 |
 | `10_detail_star` | The detail under the star: `dim_date`, `dim_time_of_day`, `dim_facility`, `fact_reservation`, `fact_news_match`, `fact_gkg_file` and `fact_park_day`, and the export `fact_park_day.csv`. Ran on Databricks on 2026-12-01 |
 | `11_queries` | Runs the eight queries of `databricks/queries/` on the star, checks and displays each result, and exports one CSV per query and `queries.zip`. Ran on Databricks on 2026-12-02 |
+| `12_dashboard_check` | Builds the [dashboard](#dashboard) from the Git folder, runs its nine datasets on the star, compares each result with the committed files and exports one CSV per dataset and `dashboard.zip`. Not yet run on Databricks |
 
 05 and 06 need the private reservation pull, uploaded by hand to `landing/ridb_reservations/`. 09 needs the Gold
-tables of 03, 05 and 07. 10 needs the Silver tables of 02, 05 and 07 and the tables of 09. The
-[Databricks Job](#databricks-job) runs all of them except 06 and 08 in this order.
+tables of 03, 05 and 07. 10 needs the Silver tables of 02, 05 and 07 and the tables of 09. 12 runs after 11, on
+the tables of 09 and 10. The [Databricks Job](#databricks-job) runs all of them except 06, 08 and 12 in this order.
 
 ### Star schema in Databricks
 `databricks/notebooks/09_star_schema.py` builds the star schema in `workspace.nps_tourism` from four Gold tables.
@@ -211,8 +212,9 @@ always in that order.
   the stay dates, per GKG file the matches equal the audit, and the days of `dim_date` sum to the calendar columns of
   `dim_month`.
 - `fact_reservation` is row level and private, like `silver_reservations`: it is never exported or displayed, and
-  dashboard datasets on it must be `GROUP BY` queries. The only file 10 writes is `fact_park_day.csv`, park x day
-  counts.
+  dashboard datasets on it must be aggregate queries (an aggregate with no `GROUP BY`, or a `GROUP BY` on no
+  row-level column; never an aggregate that returns the values, such as `COLLECT_LIST`). The only file 10 writes is
+  `fact_park_day.csv`, park x day counts.
 - On Databricks on 2026-12-01, from commit 7b910d1, every gate passed, the ten reconciliation gates included.
   The seven tables were published with 67 column comments, 51 NOT NULL columns, 7 primary keys and 13 foreign
   keys, read back from `information_schema`. The export `fact_park_day.csv` (20,090 rows, committed as
@@ -335,7 +337,8 @@ flowchart LR
 - At most 3 tasks run at the same time (04, 05 and 07 after 03); Free Edition allows 5 concurrent job tasks per
   account.
 - Left out: `06_forecast_test` and `08_news_test`, the pre-registered tests that ran once (a rerun would overwrite
-  their committed results), and the ingest scripts, which run on the laptop (MySQL is local, and serverless compute
+  their committed results); `12_dashboard_check`, the dashboard dataset check, run by hand after `11_queries`; and
+  the ingest scripts, which run on the laptop (MySQL is local, and serverless compute
   on Free Edition reaches only a limited set of trusted domains). 05 reads the private pull that was uploaded by
   hand; the job does not refresh it.
 - Deployed from the workspace in development mode, the job runs the notebooks of the Git folder in place: a Pull
@@ -373,6 +376,57 @@ How it was tested, on 2026-12-02, locally (not on Databricks):
 - `tests/run_notebook_local.py` now also runs `.sql` notebooks and executes the queries of SQL cells, as Databricks
   does to display them. With these changes and the new root lookup, the CI run of `07_gdelt_news` passed locally,
   and `tests/check_gdelt_gold.py` matched both of its exports.
+
+### Dashboard
+`databricks/dashboard/nps_tourism.lvdash.json` is an AI/BI dashboard kept as code. **It has not been imported or
+run on Databricks yet.** `src/dashboard_build.py` (standard library only) writes the file from
+its sources, so it is not edited by hand: the six SQL files of `databricks/dashboard/datasets/` and the query files
+q02, q03 and q07, as `11_queries` runs them.
+
+| Page | Widgets | Datasets |
+| --- | --- | --- |
+| 1 Data and grain | Title and data sources; counters of reservations with a stay start date, GKG records scanned and TB downloaded; the 13 star tables and their rows; one total at the transaction, day and month grain; camping site-nights per park and night, FY2021-FY2025 | `heft`, `star_tables`, `grain_ladder`, `site_nights_daily` |
+| 2 Reservations as a signal | A Park filter; NPS visits per park and month; the Q02 correlations by days before day 1; timed camping reservations by Pacific hour of the order, stacked by park; the Q03 table | `park_month`, `q02_otb_lead_times`, `hour_of_day_pt`, `q03_release_rush` |
+| 3 Conclusion | The Q07 table; five conclusions with their numbers | `q07_signal_comparison` |
+
+- Every dataset reads the star tables by their full names and returns an aggregate. Dashboard viewers can read every
+  row of a dataset, shown or not, so `fact_reservation` is read only through `COUNT` and `GROUP BY`. The largest
+  result is `site_nights_daily`, 9,130 park-days; notebook 12 and `compare` check each result's row count against
+  the range declared in `dashboard_build.py` (at most 9,130 rows).
+- `hour_of_day_pt` counts timed camping reservations per park and Pacific hour of the order with the joins of q03,
+  so its park totals and its busiest hour equal those of q03. Its smallest count must be at least 10.
+- The file holds no workspace address, user name, dashboard id or warehouse id; the query names of the Park filter
+  are built from MD5 hashes of fixed text. `validate()` in `src/dashboard_build.py` rejects e-mail addresses,
+  workspace paths and hosts, a `warehouse_id` key, numbers of 13 or more digits and hex strings of 16 or more
+  characters other than those MD5 names. It also checks the structure: every dataset is its source file, each
+  widget other than a text box has at least one query and the type, spec version and query form of a widget of an
+  official example dashboard, every field an encoding names is in its own query, the widgets fit a 6-column grid without overlaps, and the Park filter binds
+  exactly its four datasets. In the examples, colour mappings appear only on bar charts; the colour by park is also
+  set here on the line and scatter charts.
+- `databricks/notebooks/12_dashboard_check.py`, run by hand after `11_queries`, builds the dashboard from the Git
+  folder, runs the nine datasets on the star and compares every result with the committed files
+  (`src/dashboard_results.py`): `fact_park_day.csv`, `a2_inputs_park_month.csv`, the results of q02, q03 and q07,
+  and the totals of `10_detail_star`. A difference stops it before anything is written. Then it writes the nine CSV
+  files and `dashboard.zip` to `exports/dashboard/`; `tests/check_dashboard.py compare --results <zip>` repeats the
+  comparison on the laptop. Last, if the committed `.lvdash.json` can be read as a file, it must equal the build.
+
+How it was tested, on 2026-12-02, locally (not on Databricks):
+- `python src/dashboard_build.py --check` rebuilds the file and finds it equal to the committed one.
+- `tests/check_dashboard.py structure` runs `validate()` and, with sqlglot, checks each dataset: one `SELECT`
+  statement; only star tables named in full, or CTEs; no row-level result of `fact_reservation`; no row-level
+  column; no outer `SELECT *`; the output columns declared in `dashboard_build.py`. A row-level result is found
+  through CTEs, subqueries and `LATERAL`, window functions, aggregates that return the values (`COLLECT_LIST`,
+  `APPROX_TOP_K`), per-row functions (`ROW_NUMBER`, `uuid()`), and a `GROUP BY` on a row-level column, also when the
+  `GROUP BY` names it by position, `ALL` or an alias, or when a CTE passed it on under a new name or through `CAST`.
+  The check reads the SQL text; other expressions of a row-level column, such as `FLOOR(lead_days / 30)`, count as
+  derived values, and the row bounds of notebook 12 check the size of each result on the data. It plants
+  67 faults, and each one is caught; 11 aggregate forms (`GROUP BY 1`, `ROLLUP`, `GROUPING SETS`, a window
+  over an aggregate, `COUNT(*) FILTER`, `WITHIN GROUP`, `SELECT DISTINCT`, a counting `LATERAL` and others) pass.
+- `tests/check_dashboard.py compare --selftest` builds the nine results that the committed files imply and checks
+  that they pass the comparison; it plants 14 faults (a total off by one, a missing park-day, a small hour count, a
+  NULL, a missing park and others), and each one is caught. It then runs notebook 12 on a stand-in for Spark that
+  returns those results: the notebook writes the nine files and the zip, the zip passes, and with a wrong total it
+  stops before writing anything.
 
 ### Snowflake star schema (history)
 The star schema was first built in Snowflake. After the Snowflake trial expired, the star schema moved to
@@ -473,7 +527,9 @@ data/landing/            raw feed files and GDELT exports, one pull_date= folder
 data/work/               private local data: RIDB zips, Parquet pulls, GDELT scan database (git-ignored)
 databricks.yml           the bundle (Declarative Automation Bundle) that deploys the Job
 databricks/jobs/         nps_pipeline.job.yml (the Job's tasks), job_run_report.py (a report of one run)
-databricks/notebooks/    00_setup ... 11_queries
+databricks/notebooks/    00_setup ... 11_queries, 12_dashboard_check
+databricks/dashboard/    nps_tourism.lvdash.json (the AI/BI dashboard, built by src/dashboard_build.py) and
+                         datasets/ (its SQL files)
 databricks/queries/      q01 ... q08: the analytic queries on the star (Spark SQL), run by 11_queries
 docs/                    proposal, GDELT runbook, star schema, queries, Databricks run outputs (docs/star_runs),
                          Week 8 test results (docs/week8), superseded proposal drafts (docs/archive)
@@ -481,7 +537,8 @@ mysql/                   01_schema.sql, 02_checks.sql
 snowflake/               01_setup.sql, 02_load_star.sql, 03_checks.sql, 04_load_reservations.sql, 05_checks_reservations.sql,
                          06_load_news.sql, 07_checks_news.sql (history, kept for reference)
 src/ingest/              feed scripts, GDELT scan worker, RIDB downloader
-src/                     load_mysql.py, extract_reservations.py, a2_forecast.py
+src/                     load_mysql.py, extract_reservations.py, a2_forecast.py, dashboard_build.py,
+                         dashboard_results.py
 ```
 
 ## How to run
@@ -565,6 +622,10 @@ Databricks, notebook by notebook:
 7. Run `11_queries` with Run all, after `10_detail_star`. Download `queries.zip` from
    `exports/queries/` in the Volume and compare it with the recomputation (the last cell of 11 gives the
    command, `tests/check_queries.py compare`).
+8. Run `12_dashboard_check` with Run all, after `11_queries`. Download `dashboard.zip` from `exports/dashboard/` in
+   the Volume and compare it with the committed files (`tests/check_dashboard.py compare --results <zip>`). Then
+   import `databricks/dashboard/nps_tourism.lvdash.json` on the Dashboards page (Import dashboard from file) and
+   choose a SQL warehouse.
 
 `09_star_schema` also runs on local PySpark, with every table as a temporary view and the Unity Catalog statements
 skipped. It needs Java 17 or 21 (`JAVA_HOME`) and runs from the repository root. `gold_park_month` must be a CSV
@@ -650,7 +711,9 @@ files: no secrets, no private data, and no network beyond installing Python, Jav
   - reruns the A2 part 2 test from `docs/week8/a2_inputs/` and compares it with the committed outputs, with
     `tests/check_a2_rerun.py`;
   - checks the Job definition with `tests/check_job_yaml.py`, and runs the job run report on a stand-in Jobs API
-    with `tests/check_job_report.py`, once with `databricks-sdk` 0.67.0 and once with 0.122.0.
+    with `tests/check_job_report.py`, once with `databricks-sdk` 0.67.0 and once with 0.122.0;
+  - checks the dashboard: `src/dashboard_build.py --check`, `tests/check_dashboard.py structure` and
+    `tests/check_dashboard.py compare --selftest`.
 - `notebooks-01-03-local`, Java 21 with PySpark 4.3.0: runs `01_bronze`, `02_silver` and `03_gold` on local Spark,
   on `data/landing`, with `tests/run_notebook_local.py`. A gate of 02 or 03 that fails stops the run and fails the
   job.
@@ -671,5 +734,5 @@ The final deadline is December 11, 2026.
 | --- | --- |
 | Nov 16–22 | Done: the URL rule applied to the matched URLs without a rescan, and a fresh sample labelled to check its precision (A1 part 2, not met). GDELT Bronze, Silver and Gold tables built: news per park-month |
 | Nov 23–29 | Done: news coverage, as a share of all GKG records per month, joined the forecast comparison (descriptive, 2 of 5 parks). News fact scripts written for Snowflake (`06_load_news.sql`, `07_checks_news.sql`) and emulated in DuckDB, never run in Snowflake. The Snowflake trial expired, so the star schema moved to Databricks: `09_star_schema` added |
-| Nov 30–Dec 6 | Done on Dec 1: `09_star_schema`, then `10_detail_star`, ran on Databricks with every gate passing, and `fact_park_day.csv` matches `tests/check_detail_star.py compare-export`. Eight analytic queries on the star written (`databricks/queries/`, `11_queries`) and checked locally: recomputed at full scale by `tests/check_queries.py`, and, on Dec 2, run on local PySpark on a sample. On Dec 2 `11_queries` ran on Databricks, and its `queries.zip` matches `check_queries.py compare`; the result CSVs are in `docs/star_runs/queries/`. On Dec 2 the Job was defined as a bundle (`databricks.yml`, 10 tasks), with gates added to 02 and 03, and checked offline. Next: deploy the Job and run it once on Databricks, and commit its run report. Build a Databricks dashboard on the star schema, with the query files as datasets |
+| Nov 30–Dec 6 | Done on Dec 1: `09_star_schema`, then `10_detail_star`, ran on Databricks with every gate passing, and `fact_park_day.csv` matches `tests/check_detail_star.py compare-export`. Eight analytic queries on the star written (`databricks/queries/`, `11_queries`) and checked locally: recomputed at full scale by `tests/check_queries.py`, and, on Dec 2, run on local PySpark on a sample. On Dec 2 `11_queries` ran on Databricks, and its `queries.zip` matches `check_queries.py compare`; the result CSVs are in `docs/star_runs/queries/`. On Dec 2 the Job was defined as a bundle (`databricks.yml`, 10 tasks), with gates added to 02 and 03, and checked offline. Next: deploy the Job and run it once on Databricks, and commit its run report. The dashboard was written as code on Dec 2 and checked offline (`databricks/dashboard/`, `12_dashboard_check`, `tests/check_dashboard.py`). Next: run `12_dashboard_check` on Databricks, import the dashboard, and deploy it with the bundle |
 | Dec 7–11 | The final report and presentation |

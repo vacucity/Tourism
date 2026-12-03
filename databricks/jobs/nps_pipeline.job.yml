@@ -6,7 +6,7 @@
 # fails, and every task after it is marked Upstream failed and does not run.
 #
 # Left out: 06_forecast_test and 08_news_test, the pre-registered tests that run once by hand (a rerun would overwrite
-# their committed results).
+# their committed results), and 12_dashboard_check, the dashboard dataset check, run by hand after 11_queries.
 #
 # Every task has max_retries 0 and disable_auto_optimization true: a gate that fails on bad data fails the same way
 # on a retry, and on serverless, auto-optimization could otherwise retry a failed task on its own.

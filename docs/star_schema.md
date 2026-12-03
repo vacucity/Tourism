@@ -500,7 +500,9 @@ of 10, so the read-back of 09 does not count them; a rerun of 09 drops them with
 
 `fact_reservation` is row level, in the same class as `silver_reservations`. Its table comment says "Row level,
 private: never exported"; it has no export cell and the notebook never displays it. It holds no person fields.
-Dashboard and Genie datasets on it must be `GROUP BY` queries, because a viewer can download a dataset's result.
+Dashboard and Genie datasets on it must be aggregate queries (an aggregate with no `GROUP BY`, or a `GROUP BY`
+on no row-level column; never an aggregate that returns the values, such as `COLLECT_LIST`), because a viewer can
+download a dataset's result.
 The only file 10 writes is `fact_park_day.csv` (park x day counts of stays, site-nights and news matches, with no
 order date and no amount paid), written and read back with the `export()` function of 05 and 07.
 

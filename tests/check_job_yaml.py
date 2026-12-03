@@ -33,7 +33,8 @@ BUNDLE = ROOT / "databricks.yml"
 NOTEBOOKS = ROOT / "databricks" / "notebooks"
 JOB_KEY = "nps_tourism_pipeline"
 EXCLUDED = {"06_forecast_test.py": "pre-registered test, run once by hand",
-            "08_news_test.py": "pre-registered test, run once by hand"}
+            "08_news_test.py": "pre-registered test, run once by hand",
+            "12_dashboard_check.py": "dashboard dataset check, run by hand after 11_queries"}
 # (earlier, later): the later task reads a table or file that the earlier one writes
 REQUIRED_BEFORE = [
     ("setup", "bronze"),            # 01 reads the landing Volume that 00 fills
