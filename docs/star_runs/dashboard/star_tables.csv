@@ -1,0 +1,14 @@
+sort_order,star,table_name,grain,row_count
+1,monthly,dim_park,park,5
+2,monthly,dim_month,month,132
+3,monthly,fact_park_month,park x month,660
+4,monthly,fact_park_month_reservations,park x month,660
+5,monthly,fact_month_gkg,"month, no park",132
+6,monthly,fact_park_month_news,park x month,660
+7,detail,dim_date,day,4748
+8,detail,dim_time_of_day,15-minute UTC slot,96
+9,detail,dim_facility,facility,90
+10,detail,fact_reservation,"reservation (row level, count only)",7537757
+11,detail,fact_news_match,record x URL x park,636731
+12,detail,fact_gkg_file,15-minute GKG file,403694
+13,detail,fact_park_day,park x day,20090

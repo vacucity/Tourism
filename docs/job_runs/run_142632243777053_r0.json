@@ -1,0 +1,128 @@
+{
+ "job": "nps_tourism_pipeline",
+ "run_id": 142632243777053,
+ "result": "SUCCESS",
+ "trigger": "ONE_TIME",
+ "start_utc": "2026-12-02 20:21:57",
+ "end_utc": "2026-12-02 20:37:29",
+ "start_to_end_seconds": 932,
+ "first_task_start_utc": "2026-12-02 20:21:57",
+ "last_task_end_utc": "2026-12-02 20:37:28",
+ "repairs": 0,
+ "tasks": 10,
+ "most_tasks_at_once": 3,
+ "git_folder_commit_at_report_time": "e305d3d180aa3fade6d25c05c59e36d8de74baa1",
+ "git_folder_branch_at_report_time": "main",
+ "report_written_utc": "2026-12-03 01:41:38",
+ "task_runs": [
+  {
+   "task": "setup",
+   "notebook": "00_setup",
+   "depends_on": [],
+   "result": "SUCCESS",
+   "start_utc": "2026-12-02 20:21:57",
+   "end_utc": "2026-12-02 20:22:41",
+   "seconds": 44.1
+  },
+  {
+   "task": "bronze",
+   "notebook": "01_bronze",
+   "depends_on": [
+    "setup"
+   ],
+   "result": "SUCCESS",
+   "start_utc": "2026-12-02 20:22:41",
+   "end_utc": "2026-12-02 20:23:28",
+   "seconds": 46.4
+  },
+  {
+   "task": "silver",
+   "notebook": "02_silver",
+   "depends_on": [
+    "bronze"
+   ],
+   "result": "SUCCESS",
+   "start_utc": "2026-12-02 20:23:28",
+   "end_utc": "2026-12-02 20:24:21",
+   "seconds": 53.2
+  },
+  {
+   "task": "gold",
+   "notebook": "03_gold",
+   "depends_on": [
+    "silver"
+   ],
+   "result": "SUCCESS",
+   "start_utc": "2026-12-02 20:24:22",
+   "end_utc": "2026-12-02 20:24:45",
+   "seconds": 23.8
+  },
+  {
+   "task": "export_gold",
+   "notebook": "04_export_gold",
+   "depends_on": [
+    "gold"
+   ],
+   "result": "SUCCESS",
+   "start_utc": "2026-12-02 20:24:46",
+   "end_utc": "2026-12-02 20:25:01",
+   "seconds": 14.6
+  },
+  {
+   "task": "gdelt_news",
+   "notebook": "07_gdelt_news",
+   "depends_on": [
+    "gold"
+   ],
+   "result": "SUCCESS",
+   "start_utc": "2026-12-02 20:24:46",
+   "end_utc": "2026-12-02 20:26:31",
+   "seconds": 104.7
+  },
+  {
+   "task": "reservations",
+   "notebook": "05_reservations",
+   "depends_on": [
+    "gold"
+   ],
+   "result": "SUCCESS",
+   "start_utc": "2026-12-02 20:24:46",
+   "end_utc": "2026-12-02 20:25:38",
+   "seconds": 52.4
+  },
+  {
+   "task": "star_schema",
+   "notebook": "09_star_schema",
+   "depends_on": [
+    "gdelt_news",
+    "reservations"
+   ],
+   "result": "SUCCESS",
+   "start_utc": "2026-12-02 20:26:31",
+   "end_utc": "2026-12-02 20:29:48",
+   "seconds": 197.4
+  },
+  {
+   "task": "detail_star",
+   "notebook": "10_detail_star",
+   "depends_on": [
+    "star_schema"
+   ],
+   "result": "SUCCESS",
+   "start_utc": "2026-12-02 20:29:49",
+   "end_utc": "2026-12-02 20:36:21",
+   "seconds": 392.2
+  },
+  {
+   "task": "queries",
+   "notebook": "11_queries",
+   "depends_on": [
+    "detail_star"
+   ],
+   "result": "SUCCESS",
+   "start_utc": "2026-12-02 20:36:22",
+   "end_utc": "2026-12-02 20:37:28",
+   "seconds": 66.8
+  }
+ ]
+}

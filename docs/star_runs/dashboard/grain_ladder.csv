@@ -1,0 +1,4 @@
+sort_order,measure,transaction_all_dates,transaction_2015_2025,day_level_2015_2025,month_level_2015_2025
+1,"Reservations (stays, all programs)",7537757,7521456,7521456,7521456
+2,News matches (record x URL x park),636731,612919,612919,612919
+3,GDELT GKG records (day level = files summed by UTC day),735225688,703098249,703098249,703098249

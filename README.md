@@ -1,16 +1,152 @@
 # National Park Demand Signals and a Cloud Lakehouse
 
-Do reservation activity and news coverage help explain or anticipate monthly visits to Yellowstone (YELL),
-Yosemite (YOSE), Grand Canyon (GRCA), Zion (ZION) and Great Smoky Mountains (GRSM)? This course project builds a
-lakehouse that brings these signals together. It tests each signal against a seasonality-only forecast of National
-Park Service (NPS) recreation visits for 2015–2025: 5 parks × 132 months = 660 park-months. Both signals
-have been tested: reservations lowered held-out error in 3 of 5 parks, and news coverage in 2 of 5, a
-descriptive result.
+<div align="center">
 
-The plan is in [`docs/Project_proposal.pdf`](docs/Project_proposal.pdf). This README describes the state of the
-project on 2026-12-01.
+![Python](https://img.shields.io/badge/Python_3.12-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![pandas](https://img.shields.io/badge/pandas-150458?style=for-the-badge&logo=pandas&logoColor=white)
+![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-D71F00?style=for-the-badge&logo=sqlalchemy&logoColor=white)
+![MySQL](https://img.shields.io/badge/MySQL-4479A1?style=for-the-badge&logo=mysql&logoColor=white)
+![Apache Spark](https://img.shields.io/badge/Apache_Spark-E25A1C?style=for-the-badge&logo=apachespark&logoColor=white)
+![Databricks](https://img.shields.io/badge/Databricks-FF3621?style=for-the-badge&logo=databricks&logoColor=white)
+![Snowflake](https://img.shields.io/badge/Snowflake-29B5E8?style=for-the-badge&logo=snowflake&logoColor=white)
+![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white)
+
+[![CI](https://github.com/vacucity/Tourism/actions/workflows/ci.yml/badge.svg)](https://github.com/vacucity/Tourism/actions/workflows/ci.yml)
+
+**7,586,234 Recreation.gov reservations and 636,731 park news matches from a full scan of the GDELT news archive
+(9.06 TB decompressed), set against 11 years of monthly visits to five National Parks.**
+
+Held out over 21 months, camping reservations on the books at day 1 lowered the forecast error in 3 of 5 parks, the
+minimum the proposal set; news coverage of the month before lowered it in 2 of 5, a descriptive result.
+
+</div>
+
+---
+
+**Contents:** [Problem and users](#problem-and-users) | [Solution](#solution) | [Key findings](#key-findings) |
+[Architecture](#architecture) | [Status](#status) | [Data](#data) | [What each part does](#what-each-part-does) |
+[Week 8 tests](#week-8-tests) | [Findings and conclusions](#findings-and-conclusions) | [How to run](#how-to-run) |
+[CI](#ci)
+
+## Problem and users
+
+Park managers need staffing and shuttle plans, and businesses near the parks need capacity plans. The National
+Park Service (NPS) counts the visits they plan for as one total per park and month, known only after the month. This project asks whether two signals known when a month starts help explain or anticipate that month's
+visits to Yellowstone (YELL), Yosemite (YOSE), Grand Canyon (GRCA), Zion (ZION) and Great Smoky Mountains (GRSM):
+- **Reservations:** the camping reservations on the books at 00:00 UTC on day 1 of the month, from Recreation.gov.
+- **News:** the park's news coverage in the month before, from the GDELT Project.
+
+Each signal is tested against a seasonality-only forecast of NPS recreation visits for 2015–2025, 5 parks × 132
+months = 660 park-months, in tests whose rules were committed before they ran. The plan is in
+[`docs/Project_proposal.pdf`](docs/Project_proposal.pdf).
+
+## Solution
+
+A MySQL system of record for the reservations and a Databricks lakehouse that brings the three sources together:
+1. **Ingest** (laptop, `src/ingest/`): NPS visits, NOAA weather, OPM holidays and Google Trends land as files in
+   `data/landing/`.
+2. **Scan** (laptop, `src/ingest/gdelt_gkg.py`): the 15-minute GDELT 2.0 GKG files listed from 2015-02-18 to
+   2026-11-08 are downloaded, checked against their MD5, matched against the five park names and discarded. Of
+   403,694 listed files, 403,565 passed; 128 are missing on the server and 1 fails its MD5 check. The files that
+   passed hold 735,225,688 records, 9.06 TB decompressed, and 636,731 matches. The first pass took 24.5 hours.
+3. **Replay** (laptop, `src/load_mysql.py`): the Recreation.gov files FY2015–FY2025 are replayed into a MySQL
+   database in third normal form, the OLTP side: 7,586,234 reservations, reconciled with the files in all 55
+   (fiscal year, park) rows.
+4. **Extract** (`src/extract_reservations.py`): one watermarked snapshot read writes the reservations as Parquet
+   files with a manifest.
+5. **Land** (Databricks): `00_setup` copies `data/landing/` into the landing Volume; the extract is uploaded there by
+   hand.
+6. **Refine** (notebooks 01–05 and 07): Bronze, Silver and Gold tables, with gates that stop a run on bad data. The
+   two pre-registered forecast tests, 06 and 08, ran once on the Gold tables.
+7. **Model** (notebooks 09 and 10): a monthly star and a detail star with atomic facts, 13 tables, among them
+   `fact_reservation` with 7,537,757 rows.
+8. **Query and show** (notebook 11 and the dashboard): eight analytic queries and an AI/BI dashboard of 4 pages.
+
+The [Databricks Job](#databricks-job) runs notebooks 00 to 05, 07 and 09 to 11 as one run of 10 tasks; the upload by
+hand, the run-once tests 06 and 08 and the dashboard are not in it. It ran on 2026-12-02, and every task succeeded.
+
+## Key findings
+
+<table>
+<tr>
+<td width="33%" align="center" valign="top">
+<h3>3 of 5 parks</h3>
+<b>Reservations</b> on the books at day 1 lowered the held-out forecast error (MAPE):<br/>
+ZION 12.40 → 10.12<br/>
+GRCA 16.39 → 15.89<br/>
+YOSE 8.19 → 8.06<br/>
+but not in GRSM or YELL.<br/><br/>
+Of the three, only ZION's effect is more than twice its standard error.<br/><br/>
+<a href="docs/week8/a2_part2_result.md">A2 result</a>
+</td>
+<td width="33%" align="center" valign="top">
+<h3>29.6% in one hour</h3>
+of Yosemite's 863,542 timed camping reservations (FY2018–FY2025) were made on the 15th at 07:00–07:59 Pacific
+time.<br/><br/>
+Those made in its 07:00 hour, on any day, book a median 131 days ahead; those made in the other hours, 8.<br/><br/>
+<a href="docs/star_runs/queries/q03_release_rush.csv">Q03 result</a>
+</td>
+<td width="33%" align="center" valign="top">
+<h3>2 of 5 parks</h3>
+<b>News</b> coverage of the month before lowered the error in YOSE (8.19 → 8.08) and ZION (12.40 → 12.31); 3 were
+needed.<br/><br/>
+Descriptive: the precision of the news matching rule is P = 0.5022, below the 0.90 bar.<br/><br/>
+<a href="docs/week8/news_test_result.md">News test result</a>
+</td>
+</tr>
+</table>
+
+These are correlations, not causes. The full answer and its limits are in
+[Findings and conclusions](#findings-and-conclusions).
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph laptop["On the laptop"]
+    F["NPS, NOAA, OPM,<br/>Google Trends feeds"]
+    G["GDELT 2.0 GKG scan<br/>9.06 TB read,<br/>raw files discarded"]
+    R["Recreation.gov files<br/>FY2015-FY2025"] --> M[("MySQL 3NF<br/>OLTP system of record")]
+  end
+  subgraph cloud["Databricks"]
+    V[("Landing Volume")] --> B["Bronze"] --> S["Silver"] --> GD["Gold"]
+    GD --> ST["Monthly star and<br/>detail star: 13 tables"]
+    S --> ST
+    GD --> T["Forecast tests"]
+    ST --> Q["8 queries"]
+    ST --> D["AI/BI dashboard"]
+    T --> D
+  end
+  F -->|files| V
+  G -->|matches and counts| V
+  M -->|watermarked extract| V
+  GD -.->|November 2026| SF["Snowflake star<br/>(trial expired)"]
+```
+
+Every source enters Spark through one landing Volume, and MySQL is a source system in front of it. The GDELT scan
+and MySQL run on the laptop: the raw archive is too large to keep, so the scan discards each file after matching it;
+MySQL is local; and serverless compute on Databricks Free Edition reaches only a limited set of trusted domains. The
+detailed diagram, with the laptop scripts and the notebook numbers on its arrows, is under
+[Architecture as built](#architecture-as-built).
+
+### Tech stack
+
+| Layer | Tools | Where |
+| --- | --- | --- |
+| Ingest | Python 3.12, requests, Beautiful Soup, pytrends | `src/ingest/` |
+| GDELT scan | Python threads, zipfile, hashlib and SQLite | `src/ingest/gdelt_gkg.py` |
+| OLTP | MySQL (InnoDB, third normal form), SQLAlchemy, PyMySQL, pandas | `mysql/`, `src/load_mysql.py` |
+| Extract | SQLAlchemy, PyArrow (Parquet) | `src/extract_reservations.py` |
+| Lakehouse | Databricks Free Edition: Apache Spark (PySpark, Spark SQL), Unity Catalog, Volumes | `databricks/notebooks/` |
+| Orchestration | Databricks Job, deployed as a bundle | `databricks.yml`, `databricks/jobs/` |
+| Analysis | Spark SQL queries; forecast tests in pandas and NumPy | `databricks/queries/`, `src/a2_forecast.py`, `src/news_forecast.py` |
+| Dashboard | Databricks AI/BI, written as code | `databricks/dashboard/`, `src/dashboard_build.py` |
+| Earlier warehouse | Snowflake (history: the trial expired) | `snowflake/` |
+| Tests and CI | GitHub Actions, local PySpark runs, DuckDB, sqlglot | `.github/workflows/ci.yml`, `tests/` |
 
 ## Status
+
+The state of the project on 2026-12-03.
 
 | Part | Status | Details |
 | --- | --- | --- |
@@ -19,7 +155,7 @@ project on 2026-12-01.
 | GDELT tables in the lakehouse | Built | `07_gdelt_news` ran on Databricks on 2026-11-17 with every gate passing: `gold_month_gkg` (132 rows) and `gold_park_month_news` (660 rows, news_all 612,919, news_url 174,604). `tests/check_gdelt_gold.py` recomputes both exports from `data/landing` without Spark: MATCH, largest difference 0 |
 | Reservations in MySQL (3NF) | Built | FY2015–FY2025: 7,586,234 reservations and 7,243,035 orders. The reconciliation difference is 0 in all 55 (fiscal year, park) rows |
 | Incremental extract, MySQL to Parquet | Built | One full pull of 7,586,234 rows. A second run found no new or changed rows |
-| Databricks Bronze, Silver and Gold | Built | Notebooks 00–06, run by hand from a Databricks Git folder |
+| Databricks Bronze, Silver and Gold | Built: ran on Databricks, by hand and in the Job | Notebooks 00–08 ran by hand from a Databricks Git folder. On 2026-12-02 the Job ran 00–05 and 07 again, with the gates added to 02 and 03 |
 | Star schema in Databricks | Built: ran on Databricks on 2026-12-01, every gate passed | `09_star_schema` builds `dim_park`, `dim_month`, `fact_park_month`, `fact_park_month_reservations`, `fact_month_gkg` and `fact_park_month_news` from the Gold tables. Gates check the star before the tables are replaced and stop the run on a failure. On Databricks every gate passed, and 6 primary keys and 7 foreign keys were declared. A local PySpark run with `tests/run_notebook_local.py` passes every gate; its `gold_park_month` input is a stand-in with the real 660 keys and synthetic visits, search interest, weather and holiday counts |
 | Detail star in Databricks | Built: ran on Databricks on 2026-12-01, every gate passed | `10_detail_star` adds the detail under the star: one row per reservation with a stay start date (7,537,757 of 7,586,234), per news match (636,731) and per GKG file (403,694), a park x day fact (20,090 rows) and three dimensions. Ten reconciliation gates must show that these add up to the monthly facts of 09 before anything is published. On Databricks every gate passed, and the exported `fact_park_day.csv` equals a recomputation from the private pull in all 20,090 rows. Tested locally before that: a check without Spark recomputed every expected number at full scale, and its roll-ups equal the committed exports; a local PySpark run of 09 then 10 on a sample passed every gate, and four planted faults each stopped such a run before 10 published. See [Detail star in Databricks](#detail-star-in-databricks) |
 | Queries on the star | Built: ran on Databricks on 2026-12-02; the results equal an independent recomputation | Eight analytic queries in `databricks/queries/`, run by `11_queries`, answer the project question from the star; each result is a small aggregate. On Databricks every check passed, and `tests/check_queries.py`, which recomputes all eight without Spark, gives the same values in every cell. The results are in [`docs/star_runs/queries/`](docs/star_runs/queries/) and [`docs/queries.md`](docs/queries.md). See [Queries](#queries) |
@@ -27,20 +163,25 @@ project on 2026-12-01.
 | Week 8 test A1 (GDELT) | 3 of 4 conditions met | Precision is 34 of 100. Part 2, a pre-registered check of the URL rule on 200 fresh matches, is not met: P = 0.5022 against the bar 0.90, and all five parks are below the bar. 86 of the 200 rows, whose pages showed no text, count as 0. See [`a1_part2_result.md`](docs/week8/a1_part2_result.md) |
 | Week 8 test A2 (reservations) | Passed | Part 1: the load checks pass. Part 2: in a pre-registered forecast test, reservations lowered held-out error in 3 of 5 parks, the minimum the proposal set |
 | News forecast test | Descriptive, marked below the precision bar | A pre-registered test with A2's model and the news signal swapped in, run once on Databricks on 2026-11-28. News coverage of the month before lowered held-out error in 2 of 5 parks, YOSE (MAPE 8.08 against 8.19) and ZION (12.31 against 12.40); 3 were needed. The URL rule's precision P = 0.5022 is below the 0.90 bar, so the whole result is marked below the bar. See [`news_test_result.md`](docs/week8/news_test_result.md) |
-| Databricks Job | Defined as a bundle; not yet deployed or run | `databricks.yml` and `databricks/jobs/nps_pipeline.job.yml` define one job of 10 notebook tasks, 00 to 11 without the run-once tests 06 and 08. A failed gate fails its task, and the tasks after it do not run. `tests/check_job_yaml.py` checks the definition offline. See [Databricks Job](#databricks-job) |
-| Dashboard | Built as code; not yet imported or run on Databricks | `src/dashboard_build.py` writes `databricks/dashboard/nps_tourism.lvdash.json`, an AI/BI dashboard of 3 pages and 14 widgets on 9 datasets: six SQL files in `databricks/dashboard/datasets/` and the queries q02, q03 and q07. `12_dashboard_check` runs the nine datasets on Databricks and compares them with committed files; `tests/check_dashboard.py` checks the file offline. See [Dashboard](#dashboard) |
-| CI with GitHub Actions | Passing | `.github/workflows/ci.yml`, see [CI](#ci). Both jobs passed on GitHub in runs #1 to #3 (commits e8d79ec, 7288c47, 4017558). The job `notebooks-01-03-local`, the two Job checks and the dashboard check of `offline-checks`, added on 2026-12-02, have not run on GitHub yet |
+| Databricks Job | Built: ran on Databricks on 2026-12-02, every task succeeded | `databricks.yml` and `databricks/jobs/nps_pipeline.job.yml` define one job of 10 notebook tasks, 00 to 11 without the run-once tests 06 and 08. A failed gate fails its task, and the tasks after it do not run. Deployed from the workspace, it ran once: all 10 tasks succeeded, 932 seconds from start to end. The run report is in [`docs/job_runs/`](docs/job_runs/). `tests/check_job_yaml.py` checks the definition offline. See [Databricks Job](#databricks-job) |
+| Dashboard | Built as code; its datasets ran on Databricks on 2026-12-03 | `src/dashboard_build.py` writes `databricks/dashboard/nps_tourism.lvdash.json`, an AI/BI dashboard of 4 pages and 34 widgets on 10 datasets: seven SQL files in `databricks/dashboard/datasets/` and the queries q02, q03 and q07. Page 1 gives the answer and the held-out results of both forecast tests. On Databricks, from commit 50c83f3, `12_dashboard_check` ran the ten datasets, and every result equals the committed files; the results are in [`docs/star_runs/dashboard/`](docs/star_runs/dashboard/). `tests/check_dashboard.py` checks the file offline. See [Dashboard](#dashboard) |
+| CI with GitHub Actions | Passing | `.github/workflows/ci.yml`, see [CI](#ci). All 16 runs on GitHub, #1 to #16 (commit 50c83f3), passed. In #16 all three jobs passed: `offline-checks`, with the two Job checks and the dashboard check, `notebooks-01-03-local` and `notebook-07-local` |
 
 ## Data
 
-| Dataset | What is used | In this repo | Rights |
-| --- | --- | --- | --- |
-| [NPS visitor use statistics](https://irma.nps.gov/Stats/) | Monthly recreation visits per park, 2015-01 to 2025-12: 660 park-months | `data/landing/nps_visitation/` | Public domain |
-| [NOAA Global Summary of the Month](https://www.ncei.noaa.gov/support/access-data-service-api-user-documentation) | Monthly temperature, precipitation and snow from 10 stations, two per park: 1,345 station-months | `data/landing/noaa_weather/` | Public domain |
-| [OPM federal holidays](https://www.opm.gov/policy-data-oversight/pay-leave/federal-holidays/) | Holiday tables 2015–2030: 172 rows | `data/landing/federal_holidays/` | Public domain |
-| Google Trends, through `pytrends` | US monthly search interest per park topic, 2015-01 to 2025-12: 132 months | `data/landing/google_trends/` | Google Terms of Service; cite Google Trends ([help page](https://support.google.com/trends/answer/4365538)) |
-| [GDELT 2.0 Global Knowledge Graph](https://www.gdeltproject.org/) | News records that name one of the parks, and all records per day as a denominator | `data/landing/gdelt_*` | Free for any use with citation |
-| [Recreation.gov reservations (RIDB)](https://ridb.recreation.gov/download) | Historical reservation files FY2015–FY2025 | Aggregates only, in `docs/week8/` | RIDB API Access Agreement; aggregates only |
+| Dataset | Dates | Size | Grain and key fields | In this repo | Rights |
+| --- | --- | --- | --- | --- | --- |
+| [NPS visitor use statistics](https://irma.nps.gov/Stats/) | 2015-01 to 2025-12 | 660 park-months, 329,066,884 recreation visits | Park x month: `UnitCode`, `Year`, `Month`, `RecreationVisitors` | `data/landing/nps_visitation/` | Public domain |
+| [NOAA Global Summary of the Month](https://www.ncei.noaa.gov/support/access-data-service-api-user-documentation) | 2015-01 to 2026-10 | 1,345 station-months from 10 stations, two per park | Station x month: `STATION`, `DATE`, `TAVG`, `TMAX`, `TMIN`, `PRCP`, `SNOW` | `data/landing/noaa_weather/` | Public domain |
+| [OPM federal holidays](https://www.opm.gov/policy-data-oversight/pay-leave/federal-holidays/) | 2015 to 2030 | 172 rows | One row per holiday: `schedule_year`, `date_text`, `holiday_name` | `data/landing/federal_holidays/` | Public domain |
+| Google Trends, through `pytrends` | 2015-01 to 2025-12 | 132 months x 5 park topics | Month: `date`, one US search-interest index per park, relative within each park | `data/landing/google_trends/` | Google Terms of Service; cite Google Trends ([help page](https://support.google.com/trends/answer/4365538)) |
+| [GDELT 2.0 Global Knowledge Graph](https://www.gdeltproject.org/) | 2015-02-18 to 2026-11-08 | 403,694 files listed, one per 15 minutes: 2.89 TB zipped, 9.06 TB decompressed, 735,225,688 records; 636,731 park matches kept | Kept: one row per (record, URL, park) match, with `record_id`, `file_ts` (UTC), `park_code`, `matched_fields`, `source`, `url`, `tone`, `themes`; the records read per day and per file | `data/landing/gdelt_*` | Free for any use with citation |
+| [Recreation.gov reservations (RIDB)](https://ridb.recreation.gov/download) | FY2015 to FY2025 | 11 yearly files, 66,730,835 rows; 7,586,234 reservations and 7,243,035 orders in the five parks | One row per reservation: reservation id, order number and time, facility and product, inventory type, stay start and end dates, people and amounts; two file layouts, merged by the loader | Aggregates only, in `docs/week8/` | RIDB API Access Agreement; aggregates only |
+
+GDELT is the dataset of the course's 5 TB rule: a new GKG file every 15 minutes since February 2015, 9.06 TB
+decompressed, more than a laptop can store, so the scan keeps only the matches and the counts. The RIDB files are a
+booking system's history at the grain of one reservation, for fiscal years 2015 to 2025 (October 2014 to
+September 2025); loaded into MySQL, they are the OLTP side. The NPS, NOAA, OPM and Google Trends feeds are small: the outcome and its context.
 
 Data sources: news data from the GDELT Project (https://www.gdeltproject.org/). Reservation data from the Recreation
 Information Database (RIDB), Recreation.gov. Search interest from Google Trends (https://www.google.com/trends).
@@ -73,14 +214,15 @@ flowchart LR
   GD -->|09| ST["Star schema in Databricks:<br/>dim_park, dim_month, 4 facts"]
   S -->|10| DS["Detail star in Databricks:<br/>3 dimensions, 4 facts"]
   ST -->|10| DS
-  ST -.->|planned| D["Dashboard<br/>(Databricks)"]
-  DS -.->|planned| D
+  T --> D["AI/BI dashboard<br/>(Databricks)"]
+  ST --> D
+  DS --> D
   GD -.->|04 / 05: CSV, upload by hand,<br/>November 2026| SF["Snowflake star schema<br/>(trial expired)"]
 ```
 
-The numbers on the arrows are the Databricks notebooks, `00_setup` to `10_detail_star`. Dotted arrows are planned
-work and history. The [Databricks Job](#databricks-job), defined but not yet run, runs 00 to 05, 07 and 09 to 11
-as one run.
+The numbers on the arrows are the Databricks notebooks, `00_setup` to `10_detail_star`; the dashboard's datasets
+read the star and the forecast test results directly. The dotted arrow is history. The [Databricks Job](#databricks-job) runs 00 to 05, 07 and 09 to 11
+as one run; it ran on 2026-12-02.
 
 How the build differs from the proposal:
 - **The star schema is in Databricks**, built from the Gold tables by `09_star_schema`. It was first built in
@@ -142,8 +284,8 @@ The notebooks run in order from a Databricks Git folder of this repo, in catalog
 | --- | --- |
 | `00_setup` | The schema, the `landing` and `exports` Volumes, and a copy of `data/landing/` into the landing Volume |
 | `01_bronze` | `bronze_nps_visitation`, `bronze_weather`, `bronze_holidays`, `bronze_search_trends`: raw strings, with the pull date, source file and load time |
-| `02_silver` | Typed, deduplicated tables, ending in `silver_park_month`: 660 rows of visits, weather, holidays and search interest. Gates at the end (added for the job, not yet run on Databricks) |
-| `03_gold` | `gold_park_month`: 660 rows, 24 columns, adding park names, year-over-year change, a rolling 12-month total and each month's share of the year. Gates at the end (added for the job, not yet run on Databricks) |
+| `02_silver` | Typed, deduplicated tables, ending in `silver_park_month`: 660 rows of visits, weather, holidays and search interest. Gates at the end, added for the Job; they passed in its run on 2026-12-02 |
+| `03_gold` | `gold_park_month`: 660 rows, 24 columns, adding park names, year-over-year change, a rolling 12-month total and each month's share of the year. Gates at the end, added for the Job; they passed in its run on 2026-12-02 |
 | `04_export_gold` | `gold_park_month.csv` in the `exports` Volume, checked by reading it back |
 | `05_reservations` | `bronze_ridb_reservations`, `silver_reservations` (7,586,234 rows), `gold_facility_month_reservations` and `gold_park_month_reservations` (660 rows), with row-count gates against the manifest |
 | `06_forecast_test` | The A2 part 2 test: `a2_forecast_summary` (65 rows) and `a2_forecast_monthly` (645 rows) |
@@ -152,11 +294,11 @@ The notebooks run in order from a Databricks Git folder of this repo, in catalog
 | `09_star_schema` | The star schema: `dim_park`, `dim_month`, `fact_park_month`, `fact_park_month_reservations`, `fact_month_gkg` and `fact_park_month_news`. Ran on Databricks on 2026-12-01 |
 | `10_detail_star` | The detail under the star: `dim_date`, `dim_time_of_day`, `dim_facility`, `fact_reservation`, `fact_news_match`, `fact_gkg_file` and `fact_park_day`, and the export `fact_park_day.csv`. Ran on Databricks on 2026-12-01 |
 | `11_queries` | Runs the eight queries of `databricks/queries/` on the star, checks and displays each result, and exports one CSV per query and `queries.zip`. Ran on Databricks on 2026-12-02 |
-| `12_dashboard_check` | Builds the [dashboard](#dashboard) from the Git folder, runs its nine datasets on the star, compares each result with the committed files and exports one CSV per dataset and `dashboard.zip`. Not yet run on Databricks |
+| `12_dashboard_check` | Builds the [dashboard](#dashboard) from the Git folder, runs its ten datasets on the star and on the forecast test summaries of 06 and 08, compares each result with the committed files and exports one CSV per dataset and `dashboard.zip`. Ran on Databricks on 2026-12-03 |
 
 05 and 06 need the private reservation pull, uploaded by hand to `landing/ridb_reservations/`. 09 needs the Gold
 tables of 03, 05 and 07. 10 needs the Silver tables of 02, 05 and 07 and the tables of 09. 12 runs after 11, on
-the tables of 09 and 10. The [Databricks Job](#databricks-job) runs all of them except 06, 08 and 12 in this order.
+the tables of 09 and 10 and the test summaries of 06 and 08. The [Databricks Job](#databricks-job) runs all of them except 06, 08 and 12 in this order.
 
 ### Star schema in Databricks
 `databricks/notebooks/09_star_schema.py` builds the star schema in `workspace.nps_tourism` from four Gold tables.
@@ -239,7 +381,7 @@ always in that order.
 ### Queries
 Eight queries answer the project question from the star. Each is one file of plain Spark SQL in
 `databricks/queries/` that reads only the 13 tables of 09 and 10, by their full names, so that it can also run in
-the SQL editor or as an AI/BI dashboard dataset (not tried yet). Each returns a small aggregate (5 to 50 rows): per
+the SQL editor or as an AI/BI dashboard dataset (q02, q03 and q07 are datasets of the [dashboard](#dashboard)). Each returns a small aggregate (5 to 50 rows): per
 park or coarser, and public facility names in q05. `databricks/notebooks/11_queries.py` runs every file, checks the
 text (one statement, star tables only) and the result (at most 200 rows, no column named like a row-level column of
 `fact_reservation` or `fact_news_match`), displays it, and exports one CSV
@@ -270,7 +412,7 @@ Together they close the loop. In-sample, camping on the books at day 1 moves wit
 higher in GRCA (0.35) and negative in YELL (-0.57; its 43 months include the 2022 flood closure) (q02). Against the
 same month a year earlier ZION's falls to 0.10, so much of its signal is a level that changed over several years.
 Held out, in A2, reservations lowered the error in GRCA, YOSE (by 0.13 MAPE points, fragile) and ZION, but not in
-GRSM. The detail shows the monthly release rush, lead times that moved and an all-program count driven by program
+GRSM or YELL. The detail shows the monthly release rush, lead times that moved and an all-program count driven by program
 launches (q03, q04, q05). News coverage, as measured by the URL rule (below the 0.90 precision bar), adds little
 (q06, q07), as the descriptive news forecast test found. These are correlations, not causes.
 
@@ -296,8 +438,8 @@ How it was tested, on 2026-12-01 and 2026-12-02:
 `databricks.yml`, a Declarative Automation Bundle (formerly Databricks Asset Bundle), and
 `databricks/jobs/nps_pipeline.job.yml` define one job,
 `nps_tourism_pipeline`, that runs the pipeline from the landing files to the query results as one run, on
-serverless compute. **It has not been deployed or run on Databricks yet.** It is deployed from the Databricks web UI
-(see [How to run](#how-to-run)); nothing is installed locally.
+serverless compute. It is deployed from the Databricks web UI (see [How to run](#how-to-run)); nothing is installed
+locally. It ran on Databricks on 2026-12-02, and all 10 tasks succeeded.
 
 ```mermaid
 flowchart LR
@@ -353,6 +495,16 @@ flowchart LR
   times, the run's result, the most tasks at once and the Git folder commit) to `exports/job_runs/`, without user
   names, paths, links or error messages, so it can be committed to `docs/job_runs/`.
 
+On Databricks:
+- On 2026-12-02 the bundle was deployed from the workspace in development mode, and the job ran once: run
+  142632243777053, a one-time run, from 20:21:57 to 20:37:29 UTC, 932 seconds from start to end, with no repairs.
+  All 10 tasks succeeded, at most 3 at the same time; `10_detail_star` took longest (392 seconds). The report is
+  [`docs/job_runs/run_142632243777053_r0.md`](docs/job_runs/run_142632243777053_r0.md), with the same values in
+  `run_142632243777053_r0.json`.
+- The run used the notebooks of commit 7044e1a, the newest commit at the time. The report was written after a Pull
+  to e305d3d and so names e305d3d. e305d3d changed the report notebook, its test and the README, and none of the 10
+  task notebooks or the job definition.
+
 How it was tested, on 2026-12-02, locally (not on Databricks):
 - `tests/check_job_yaml.py` reads the bundle files without a workspace and checks the settings above, that every
   notebook path is a notebook of `databricks/notebooks`, that the graph has no cycle and keeps every pair of a
@@ -378,55 +530,68 @@ How it was tested, on 2026-12-02, locally (not on Databricks):
   and `tests/check_gdelt_gold.py` matched both of its exports.
 
 ### Dashboard
-`databricks/dashboard/nps_tourism.lvdash.json` is an AI/BI dashboard kept as code. **It has not been imported or
-run on Databricks yet.** `src/dashboard_build.py` (standard library only) writes the file from
-its sources, so it is not edited by hand: the six SQL files of `databricks/dashboard/datasets/` and the query files
-q02, q03 and q07, as `11_queries` runs them.
+`databricks/dashboard/nps_tourism.lvdash.json` is an AI/BI dashboard kept as code. `src/dashboard_build.py`
+(standard library only) writes the file from its sources, so it is not edited by hand: the seven SQL files of
+`databricks/dashboard/datasets/` and the query files q02, q03 and q07, as `11_queries` runs them. The answer comes
+first. Each page opens with a header and ends with the data sources; chart descriptions are one line, and the caveats
+are in a card beside the chart or in notes under it.
 
 | Page | Widgets | Datasets |
 | --- | --- | --- |
-| 1 Data and grain | Title and data sources; counters of reservations with a stay start date, GKG records scanned and TB downloaded; the 13 star tables and their rows; one total at the transaction, day and month grain; camping site-nights per park and night, FY2021-FY2025 | `heft`, `star_tables`, `grain_ladder`, `site_nights_daily` |
-| 2 Reservations as a signal | A Park filter; NPS visits per park and month; the Q02 correlations by days before day 1; timed camping reservations by Pacific hour of the order, stacked by park; the Q03 table | `park_month`, `q02_otb_lead_times`, `hour_of_day_pt`, `q03_release_rush` |
-| 3 Conclusion | The Q07 table; five conclusions with their numbers | `q07_signal_comparison` |
+| 1 Answer | The question and the answer in one line; counters of the parks where reservations (3 of 5) and news (2 of 5) lowered the held-out forecast error; the MAPE points each signal saved per park over the 21 held-out months, with a card on how to read them; five conclusions with their numbers | `forecast_tests` |
+| 2 In-sample: bookings, news and visits | NPS visits per park and month, with lines at the 2020 closure window and at the start of A2's held-out months; the Q02 correlations by days before day 1; r of day-1 bookings and of last month's news per park; the Q07 table and its notes | `park_month`, `q02_otb_lead_times`, `q07_signal_comparison` |
+| 3 The 07:00 release rush | A Park filter; timed camping reservations by Pacific hour of the order, stacked by park; the Q03 table | `hour_of_day_pt`, `q03_release_rush` |
+| 4 Lakehouse: scale and grain | The pipeline and the GDELT scan; counters of TB scanned (decompressed) and downloaded, GKG files, GKG records, park news matches and reservations; the 13 star tables and their rows; one total at the transaction, day and month grain; camping site-nights per park and night, FY2021-FY2025, with a line at YELL's peak | `heft`, `star_tables`, `grain_ladder`, `site_nights_daily` |
 
-- Every dataset reads the star tables by their full names and returns an aggregate. Dashboard viewers can read every
-  row of a dataset, shown or not, so `fact_reservation` is read only through `COUNT` and `GROUP BY`. The largest
-  result is `site_nights_daily`, 9,130 park-days; notebook 12 and `compare` check each result's row count against
-  the range declared in `dashboard_build.py` (at most 9,130 rows).
+- Nine datasets read the star tables by their full names and return an aggregate. `forecast_tests` reads the
+  per-park summaries that the run-once tests 06 and 08 wrote, `a2_forecast_summary` and `news_forecast_summary`: one
+  row per park and signal, 10 rows. Dashboard viewers can read every row of a dataset, shown or not, so
+  `fact_reservation` is read only through `COUNT` and `GROUP BY`. The largest result is `site_nights_daily`, 9,130
+  park-days; notebook 12 and `compare` check each result's row count against the range declared in
+  `dashboard_build.py` (at most 9,130 rows).
 - `hour_of_day_pt` counts timed camping reservations per park and Pacific hour of the order with the joins of q03,
   so its park totals and its busiest hour equal those of q03. Its smallest count must be at least 10.
 - The file holds no workspace address, user name, dashboard id or warehouse id; the query names of the Park filter
   are built from MD5 hashes of fixed text. `validate()` in `src/dashboard_build.py` rejects e-mail addresses,
   workspace paths and hosts, a `warehouse_id` key, numbers of 13 or more digits and hex strings of 16 or more
-  characters other than those MD5 names. It also checks the structure: every dataset is its source file, each
+  characters other than those MD5 names. It also checks the structure: every dataset is its source file; each
   widget other than a text box has at least one query and the type, spec version and query form of a widget of an
-  official example dashboard, every field an encoding names is in its own query, the widgets fit a 6-column grid without overlaps, and the Park filter binds
-  exactly its four datasets. In the examples, colour mappings appear only on bar charts; the colour by park is also
-  set here on the line and scatter charts.
+  official example dashboard; no field name repeats within a query; every field an encoding names is in its own
+  query; event lines are labelled vertical lines at a day, on line charts only, as in the Databricks AI/BI demos
+  (dbdemos); the widgets fit a 6-column grid without overlaps; and the Park filter on page 3 binds exactly its two
+  datasets. In the examples, colour mappings appear only on bar charts; the colour by park is also set here on the
+  line and scatter charts.
 - `databricks/notebooks/12_dashboard_check.py`, run by hand after `11_queries`, builds the dashboard from the Git
-  folder, runs the nine datasets on the star and compares every result with the committed files
-  (`src/dashboard_results.py`): `fact_park_day.csv`, `a2_inputs_park_month.csv`, the results of q02, q03 and q07,
-  and the totals of `10_detail_star`. A difference stops it before anything is written. Then it writes the nine CSV
-  files and `dashboard.zip` to `exports/dashboard/`; `tests/check_dashboard.py compare --results <zip>` repeats the
-  comparison on the laptop. Last, if the committed `.lvdash.json` can be read as a file, it must equal the build.
+  folder, runs the ten datasets and compares every result with the committed files (`src/dashboard_results.py`):
+  `fact_park_day.csv`, `a2_inputs_park_month.csv`, the results of q02, q03 and q07, the primary rows of
+  `a2_forecast_summary.csv` and `news_forecast_summary.csv`, and the totals of `10_detail_star`. A difference stops
+  it before anything is written. Then it writes the ten CSV files and `dashboard.zip` to `exports/dashboard/`;
+  `tests/check_dashboard.py compare --results <zip>` repeats the comparison on the laptop. Last, if the committed
+  `.lvdash.json` can be read as a file, it must equal the build.
 
-How it was tested, on 2026-12-02, locally (not on Databricks):
+On Databricks:
+- On 2026-12-03, from commit 50c83f3, `12_dashboard_check` ran the ten datasets and every check passed. On the
+  laptop, `compare --results` on the downloaded `dashboard.zip` printed `RESULT: the 10 dataset results match`. The
+  ten CSV files are in [`docs/star_runs/dashboard/`](docs/star_runs/dashboard/).
+
+How it was tested locally, on 2026-12-03:
 - `python src/dashboard_build.py --check` rebuilds the file and finds it equal to the committed one.
 - `tests/check_dashboard.py structure` runs `validate()` and, with sqlglot, checks each dataset: one `SELECT`
-  statement; only star tables named in full, or CTEs; no row-level result of `fact_reservation`; no row-level
-  column; no outer `SELECT *`; the output columns declared in `dashboard_build.py`. A row-level result is found
-  through CTEs, subqueries and `LATERAL`, window functions, aggregates that return the values (`COLLECT_LIST`,
-  `APPROX_TOP_K`), per-row functions (`ROW_NUMBER`, `uuid()`), and a `GROUP BY` on a row-level column, also when the
-  `GROUP BY` names it by position, `ALL` or an alias, or when a CTE passed it on under a new name or through `CAST`.
-  The check reads the SQL text; other expressions of a row-level column, such as `FLOOR(lead_days / 30)`, count as
-  derived values, and the row bounds of notebook 12 check the size of each result on the data. It plants
-  67 faults, and each one is caught; 11 aggregate forms (`GROUP BY 1`, `ROLLUP`, `GROUPING SETS`, a window
-  over an aggregate, `COUNT(*) FILTER`, `WITHIN GROUP`, `SELECT DISTINCT`, a counting `LATERAL` and others) pass.
-- `tests/check_dashboard.py compare --selftest` builds the nine results that the committed files imply and checks
-  that they pass the comparison; it plants 14 faults (a total off by one, a missing park-day, a small hour count, a
-  NULL, a missing park and others), and each one is caught. It then runs notebook 12 on a stand-in for Spark that
-  returns those results: the notebook writes the nine files and the zip, the zip passes, and with a wrong total it
-  stops before writing anything.
+  statement; only star tables or the two forecast test summaries named in full, or CTEs; no row-level result of
+  `fact_reservation`; no row-level column; no outer `SELECT *`; the output columns declared in `dashboard_build.py`.
+  A row-level result is found through CTEs, subqueries and `LATERAL`, window functions, aggregates that return the
+  values (`COLLECT_LIST`, `APPROX_TOP_K`), per-row functions (`ROW_NUMBER`, `uuid()`), and a `GROUP BY` on a
+  row-level column, also when the `GROUP BY` names it by position, `ALL` or an alias, or when a CTE passed it on
+  under a new name or through `CAST`. The check reads the SQL text; other expressions of a row-level column, such as
+  `FLOOR(lead_days / 30)`, count as derived values, and the row bounds of notebook 12 check the size of each result
+  on the data. It plants 73 faults, and each one is caught; 11 aggregate forms (`GROUP BY 1`, `ROLLUP`,
+  `GROUPING SETS`, a window over an aggregate, `COUNT(*) FILTER`, `WITHIN GROUP`, `SELECT DISTINCT`, a counting
+  `LATERAL` and others) pass.
+- `tests/check_dashboard.py compare --selftest` builds the ten results that the committed files imply and checks
+  that they pass the comparison; it plants 17 faults (a total off by one, a missing park-day, a small hour count, a
+  NULL, a missing park, a held-out MAPE off, a park counted as lowered and others), and each one is caught. It then
+  runs notebook 12 on a stand-in for Spark that returns those results: the notebook writes the ten files and the
+  zip, the zip passes, and with a wrong total it stops before writing anything.
 
 ### Snowflake star schema (history)
 The star schema was first built in Snowflake. After the Snowflake trial expired, the star schema moved to
@@ -520,6 +685,42 @@ and [`a2_part2_result.md`](docs/week8/a2_part2_result.md).
 - The URL rule's precision P = 0.5022 is below 0.90, so the whole result and all five parks are marked below the
   bar.
 
+## Findings and conclusions
+
+The held-out results come from the pre-registered tests (A2 and the news test), the in-sample results from the
+queries ([`docs/queries.md`](docs/queries.md)).
+- **Anticipate.** Held out (21 months, 2024-01 to 2025-09, test A2), camping reservations on the books at day 1
+  lowered the forecast error (MAPE) in GRCA (16.39 to 15.89), YOSE (8.19 to 8.06) and ZION (12.40 to 10.12): 3 of 5
+  parks, the minimum the proposal set. They raised it in GRSM (12.39 to 13.09) and YELL (16.97 to 21.93). YOSE's
+  margin (0.13) is reversed when any one of 6 of its 21 held-out months is left out of the score (a check made
+  after the run), and GRCA's comes from 2025-07 to 2025-09. Of GRCA, YOSE and
+  ZION, only ZION has a reservation effect (fitted on the training months) more than twice its standard error.
+- **Explain.** In-sample, camping reservations on the books at day 1 move with deseasonalized visits in ZION
+  (r = 0.489) and GRSM (0.480), weakly in GRCA (0.226); YOSE (0.150) and YELL (0.066) are below the size that can
+  be told from 0. Against the same month a year earlier, ZION's r falls to 0.10, so much of its signal is a level
+  that changed over several years.
+- **News.** Last month's news adds 0.000 to 0.015 of R² to the reservations, except in YELL (0.179), where it comes
+  from a negative correlation (-0.417) over 43 months that include the June 2022 flood; without the five flood
+  months news adds 0.010 (from `tests/check_queries.py extras`, not one of the queries). The news forecast test is descriptive (2 of 5 parks, 3 needed), and the URL rule is below
+  the 0.90 precision bar.
+- **The detail.** 29.60% of Yosemite's timed camping reservations (FY2018–FY2025) were made in one hour of the month:
+  the 15th, 07:00–07:59 Pacific. Yosemite's median camping lead fell from 85 days (FY2019) to 14 (FY2024–FY2025).
+  Zion's reservations of all programs rose 352.4% in FY2020 with shuttle tickets while its visits fell 24.6%: an
+  all-program count moves with program launches. The A2 signal counts camping, the only reservation family found in
+  every file FY2015–FY2025 for GRCA, GRSM, YOSE and ZION.
+- **For the users.** For a plan made when a month starts, the camping book at day 1 improved the held-out forecast
+  in ZION with an effect more than twice its standard error; in GRCA and YOSE the gains are small, and in GRSM and
+  YELL the seasonal forecast did better. News coverage, as measured here, adds little.
+
+Limits:
+- These are correlations, not causes.
+- Reservation counts are gross: the files have no status and no cancellation date.
+- A seasonal baseline with a post-2020 level (secondary check S6) has a lower MAPE than R in GRCA (11.93), YELL
+  (7.92) and ZION (9.19).
+- The precision of the news matching rule is P = 0.5022, against the bar 0.90.
+- The data are historical batches, one full GDELT scan and one MySQL extract, not a stream.
+- Fiscal years run October to September.
+
 ## Repository layout
 
 ```
@@ -532,7 +733,8 @@ databricks/dashboard/    nps_tourism.lvdash.json (the AI/BI dashboard, built by 
                          datasets/ (its SQL files)
 databricks/queries/      q01 ... q08: the analytic queries on the star (Spark SQL), run by 11_queries
 docs/                    proposal, GDELT runbook, star schema, queries, Databricks run outputs (docs/star_runs),
-                         Week 8 test results (docs/week8), superseded proposal drafts (docs/archive)
+                         Job run reports (docs/job_runs), Week 8 test results (docs/week8), superseded proposal
+                         drafts (docs/archive)
 mysql/                   01_schema.sql, 02_checks.sql
 snowflake/               01_setup.sql, 02_load_star.sql, 03_checks.sql, 04_load_reservations.sql, 05_checks_reservations.sql,
                          06_load_news.sql, 07_checks_news.sql (history, kept for reference)
@@ -734,5 +936,5 @@ The final deadline is December 11, 2026.
 | --- | --- |
 | Nov 16–22 | Done: the URL rule applied to the matched URLs without a rescan, and a fresh sample labelled to check its precision (A1 part 2, not met). GDELT Bronze, Silver and Gold tables built: news per park-month |
 | Nov 23–29 | Done: news coverage, as a share of all GKG records per month, joined the forecast comparison (descriptive, 2 of 5 parks). News fact scripts written for Snowflake (`06_load_news.sql`, `07_checks_news.sql`) and emulated in DuckDB, never run in Snowflake. The Snowflake trial expired, so the star schema moved to Databricks: `09_star_schema` added |
-| Nov 30–Dec 6 | Done on Dec 1: `09_star_schema`, then `10_detail_star`, ran on Databricks with every gate passing, and `fact_park_day.csv` matches `tests/check_detail_star.py compare-export`. Eight analytic queries on the star written (`databricks/queries/`, `11_queries`) and checked locally: recomputed at full scale by `tests/check_queries.py`, and, on Dec 2, run on local PySpark on a sample. On Dec 2 `11_queries` ran on Databricks, and its `queries.zip` matches `check_queries.py compare`; the result CSVs are in `docs/star_runs/queries/`. On Dec 2 the Job was defined as a bundle (`databricks.yml`, 10 tasks), with gates added to 02 and 03, and checked offline. Next: deploy the Job and run it once on Databricks, and commit its run report. The dashboard was written as code on Dec 2 and checked offline (`databricks/dashboard/`, `12_dashboard_check`, `tests/check_dashboard.py`). Next: run `12_dashboard_check` on Databricks, import the dashboard, and deploy it with the bundle |
+| Nov 30–Dec 6 | Done on Dec 1: `09_star_schema`, then `10_detail_star`, ran on Databricks with every gate passing, and `fact_park_day.csv` matches `tests/check_detail_star.py compare-export`. Eight analytic queries on the star written (`databricks/queries/`, `11_queries`) and checked locally: recomputed at full scale by `tests/check_queries.py`, and, on Dec 2, run on local PySpark on a sample. On Dec 2 `11_queries` ran on Databricks, and its `queries.zip` matches `check_queries.py compare`; the result CSVs are in `docs/star_runs/queries/`. On Dec 2 the Job was defined as a bundle (`databricks.yml`, 10 tasks), with gates added to 02 and 03, checked offline, deployed and run once on Databricks: all 10 tasks succeeded, and the run report is in `docs/job_runs/`. The dashboard was written as code on Dec 2 and checked offline (`databricks/dashboard/`, `12_dashboard_check`, `tests/check_dashboard.py`). On Dec 3 it was redesigned with the answer first and the held-out results of both forecast tests, and `12_dashboard_check` ran its ten datasets on Databricks; every result equals the committed files. Next: deploy the dashboard with the bundle |
 | Dec 7–11 | The final report and presentation |

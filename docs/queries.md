@@ -5,7 +5,8 @@ explain or anticipate monthly visits to YELL, YOSE, GRCA, ZION and GRSM? Each qu
 [`databricks/queries/`](../databricks/queries/), in plain Spark SQL. Each reads only the 13 star tables of
 `09_star_schema` and `10_detail_star`, by their full names (`workspace.nps_tourism.<table>`), so that a file can run
 unchanged in a notebook, in the SQL editor or as the dataset of an AI/BI dashboard. On Databricks they have run in
-the notebook; the SQL editor and a dashboard have not been tried yet. Each returns an aggregate small enough for a
+the notebook `11_queries`, and q02, q03 and q07 also in the notebook `12_dashboard_check` on 2026-12-03, as
+datasets of the [dashboard](../README.md#dashboard); the SQL editor has not been tried. Each returns an aggregate small enough for a
 slide: per park, park x fiscal year, park x cut-off, park x response or park x season x night type.
 
 `databricks/notebooks/11_queries.py` runs every file, checks it and its result, displays the result and exports
