@@ -4,10 +4,10 @@ Modes:
   structure  The committed nps_tourism.lvdash.json equals a fresh build of its sources (src/dashboard_build.py),
              passes validate() (rules S1-S4, S6, S7, M1, F1), and each dataset passes the SQL rules below
              (sqlglot). Then a fault is planted for each rule, and each must be caught.
-  compare    The nine dataset results, the CSV files of notebook 12_dashboard_check (a folder or dashboard.zip),
+  compare    The ten dataset results, the CSV files of notebook 12_dashboard_check (a folder or dashboard.zip),
              against the committed files and recorded totals (src/dashboard_results.py). --selftest builds the
              results the committed files imply, checks that they pass, and plants faults that must be caught;
-             then runs notebook 12 on a stand-in for Spark that returns those results (it must write the nine
+             then runs notebook 12 on a stand-in for Spark that returns those results (it must write the ten
              files and the zip, and stop before writing when a result is wrong).
 
   uv run --no-project --python 3.12 --with sqlglot==30.37.0 python -I tests/check_dashboard.py structure
@@ -16,7 +16,9 @@ Modes:
 
 SQL rules (sqlglot, Databricks dialect):
   Q1 one statement: a SELECT, or a set operation of SELECTs, not in parentheses
-  Q2 every table named with a schema is workspace.nps_tourism.<one of the 13 star tables> (any letter case)
+  Q2 every table named with a schema is workspace.nps_tourism.<one of the 13 star tables>, or one of the two
+     per-park result tables of the run-once forecast tests, a2_forecast_summary (06) and news_forecast_summary (08)
+     (any letter case)
   Q3 every table named without a schema is a CTE of the query
   Q4 no row-level result. A scope reads reservation rows when it reads fact_reservation, or a CTE, subquery or
      LATERAL subquery that returns them. Such a scope must aggregate:
@@ -60,6 +62,8 @@ STAR_TABLES = {
     "fact_park_month_news", "dim_date", "dim_time_of_day", "dim_facility", "fact_reservation", "fact_news_match",
     "fact_gkg_file", "fact_park_day",
 }
+# The summaries written by the run-once tests 06_forecast_test and 08_news_test: one row per check x measure x park
+TEST_TABLES = {"a2_forecast_summary", "news_forecast_summary"}
 ROW_LEVEL_TABLE = "fact_reservation"
 
 
@@ -285,7 +289,7 @@ def row_level_result(tree) -> bool:
 
 
 def sql_problems(name: str, text: str, columns: tuple) -> tuple:
-    """The problems of one dataset text under rules Q1-Q6 and S5, and the star tables it reads."""
+    """The problems of one dataset text under rules Q1-Q6 and S5, and the tables it reads."""
     import sqlglot
     from sqlglot import exp
     from sqlglot.optimizer.scope import traverse_scope
@@ -306,9 +310,9 @@ def sql_problems(name: str, text: str, columns: tuple) -> tuple:
     for table in tree.find_all(exp.Table):  # names compared in lower case, as Databricks resolves them
         if table.args.get("db") or table.args.get("catalog"):
             if (table.catalog.lower() != "workspace" or table.db.lower() != "nps_tourism"
-                    or table.name.lower() not in STAR_TABLES):
-                problems.append(f"Q2: {name} reads {table.sql('databricks')}, not a star table of "
-                                f"workspace.nps_tourism")
+                    or table.name.lower() not in STAR_TABLES | TEST_TABLES):
+                problems.append(f"Q2: {name} reads {table.sql('databricks')}, neither a star table nor a forecast "
+                                f"test summary of workspace.nps_tourism")
             tables.add(table.name.lower())
         elif table.name.lower() not in ctes:
             problems.append(f"Q3: {name} reads {table.name}, neither named in full nor a CTE")
@@ -377,8 +381,20 @@ def plant_file_faults(good: dict) -> list:
          edit(lambda d: widget(d, "l_nights")["spec"]["encodings"]["y"].update(fieldName="sum(nights)"))),
         ("a table hides a column the dataset does not have", "S4:",
          edit(lambda d: widget(d, "tb_q03")["spec"]["invisibleColumns"][0].update(name="busiest_minute"))),
-        ("two widgets overlap", "S6:", edit(lambda d: find_widget(d, "c_rec")["position"].update(x=1))),
-        ("a widget is wider than the grid", "S6:", edit(lambda d: find_widget(d, "c_tb")["position"].update(width=3))),
+        ("two widgets overlap", "overlap at", edit(lambda d: find_widget(d, "c_rec")["position"].update(x=1))),
+        ("a widget is wider than the grid", "is outside the 6-column grid",
+         edit(lambda d: find_widget(d, "c_files")["position"].update(width=3))),
+        ("an event line on a bar chart", "S4: widget b_hour has an annotation",
+         edit(lambda d: widget(d, "b_hour")["spec"].update(
+             annotations=copy.deepcopy(widget(d, "l_visits")["spec"]["annotations"])))),
+        ("an event line at a date without its time", "S4: widget l_visits has an annotation",
+         edit(lambda d: widget(d, "l_visits")["spec"]["annotations"][0]["encodings"]["x"].update(
+             dataValue="2020-03-01"))),
+        ("an event line without a label", "S4: widget l_nights has an annotation",
+         edit(lambda d: widget(d, "l_nights")["spec"]["annotations"][0]["encodings"].pop("label"))),
+        ("a field name twice in a query", "more than once in query",
+         edit(lambda d: widget(d, "b_heldout")["queries"][0]["query"]["fields"].append(
+             {"expression": "`signal`", "name": "signal"}))),
         ("a widget name repeats", "S6:", edit(lambda d: widget(d, "c_rec").update(name="c_res"))),
         ("an e-mail address in a text", "S7:",
          edit(lambda d: widget(d, "t_title")["multilineTextboxSpec"]["lines"].append("contact: someone@example.org\n"))),
@@ -388,9 +404,10 @@ def plant_file_faults(good: dict) -> list:
         ("a 32-hex dashboard id in a text", "S7:",
          edit(lambda d: widget(d, "t_title")["multilineTextboxSpec"]["lines"].append(
              "dashboards/01eed0e4082a1c7e903cac7e74114376\n"))),
-        ("a filter query without the field its encoding names", "S4:",
+        # hour_pt is a column of the first bound dataset (hour_of_day_pt), so only the encoding rule can fire
+        ("a filter query without the field its encoding names", "encodes park_code (fields), not a field of",
          edit(lambda d: widget(d, "f_park")["queries"][0]["query"].update(
-             fields=[{"expression": "`month_key`", "name": "month_key"}]))),
+             fields=[{"expression": "`hour_pt`", "name": "hour_pt"}]))),
         ("an extra encoding on a field its query does not have", "S4:",
          edit(lambda d: widget(d, "s_q02")["spec"]["encodings"].update(size={"fieldName": "nope"}))),
         ("a counter with one value per row", "S4:",
@@ -419,6 +436,10 @@ SQL_FAULTS = [
     ("two statements", "Q1:", "SELECT 1 AS a; SELECT 2 AS a", ("a",)),
     ("a Silver table", "Q2:", "SELECT COUNT(*) AS n FROM workspace.nps_tourism.silver_reservations", ("n",)),
     ("a table of another schema", "Q2:", "SELECT COUNT(*) AS n FROM workspace.default.dim_park", ("n",)),
+    ("the monthly output of a forecast test", "Q2:",
+     "SELECT COUNT(*) AS n FROM workspace.nps_tourism.a2_forecast_monthly", ("n",)),
+    ("a forecast summary of another schema", "Q2:",
+     "SELECT COUNT(*) AS n FROM workspace.default.a2_forecast_summary", ("n",)),
     ("a table without its schema", "Q3:", "SELECT COUNT(*) AS n FROM fact_reservation", ("n",)),
     ("reservation rows through a CTE", "Q4:",
      "WITH r AS (SELECT park_key, family FROM workspace.nps_tourism.fact_reservation) SELECT park_key AS p FROM r",
@@ -584,7 +605,7 @@ def structure() -> int:
         for p in found:
             print(f"FAIL: {p}")
         if not found:
-            print(f"{d.name}: one statement on {len(tables)} star tables ({', '.join(tables)}); "
+            print(f"{d.name}: one statement on {len(tables)} tables ({', '.join(tables)}); "
                   f"{len(d.columns)} output columns as declared; no row-level result")
         ok &= not found
 
@@ -625,7 +646,7 @@ def structure() -> int:
 # ---------------------------------------------------------------- compare
 
 def implied_results() -> dict:
-    """The CSV text of the nine results as the committed files and recorded totals imply them. hour_of_day_pt has
+    """The CSV text of the ten results as the committed files and recorded totals imply them. hour_of_day_pt has
     no committed source beyond its park totals and busiest hour: its other hours are spread evenly here."""
     import pandas as pd
     import dashboard_results as dr
@@ -651,6 +672,7 @@ def implied_results() -> dict:
             (3, "records", dr.GKG_RECORDS, *[dr.GKG_RECORDS_2015_2025] * 3)], columns=db.BY_NAME["grain_ladder"].columns),
         "site_nights_daily": dr.fiscal_window(fpd, 2021, 2025)[list(db.BY_NAME["site_nights_daily"].columns)],
         "park_month": visits[list(db.BY_NAME["park_month"].columns)],
+        "forecast_tests": dr.forecast_tests_expected(ROOT),
     }
     rows = []
     for _, r in q["q03_release_rush"].iterrows():
@@ -721,6 +743,12 @@ def result_faults(good: dict) -> list:
                                                                     "median_lead_days_other_hours", "")),
         ("a park missing", "q07_signal_comparison: 4 rows", edit("q07_signal_comparison", lambda df: df.drop(
             index=0))),
+        ("a held-out MAPE off", "forecast_tests: row", cell(
+            "forecast_tests", {"park_code": "ZION", "signal": "bookings"}, "mape_r", "10.13")),
+        ("a park counted as lowered that was not", "res_lowered sums to 4", cell(
+            "forecast_tests", {"park_code": "GRSM", "signal": "bookings"}, "res_lowered", "1")),
+        ("a bar label outside the chart's order", "bar labels", cell(
+            "forecast_tests", {"park_code": "YELL", "signal": "news"}, "bar_label", "YELL News")),
     ]
 
 
@@ -800,7 +828,7 @@ def compare(results: str | None, selftest: bool) -> int:
         if caught != len(faults):
             return 1
 
-        # Notebook 12 on a stand-in for Spark: it must write the nine files and the zip, the zip must pass the
+        # Notebook 12 on a stand-in for Spark: it must write the ten files and the zip, the zip must pass the
         # comparison, and with a planted fault it must stop before writing anything
         with tempfile.TemporaryDirectory() as tmp:
             exports = Path(tmp) / "exports"
@@ -810,7 +838,7 @@ def compare(results: str | None, selftest: bool) -> int:
                 print(f"FAIL: notebook 12 zip: {p}")
             if problems:
                 return 1
-            print("notebook 12 on a stand-in for Spark: nine CSV files and dashboard.zip written; the zip passes")
+            print("notebook 12 on a stand-in for Spark: ten CSV files and dashboard.zip written; the zip passes")
             bad_exports = Path(tmp) / "bad"
             try:
                 run_notebook_12(dict(good, heft=good["heft"].replace(str(dr.GKG_RECORDS), str(dr.GKG_RECORDS + 1))),
@@ -844,7 +872,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Offline checks of the AI/BI dashboard")
     sub = parser.add_subparsers(dest="mode", required=True)
     sub.add_parser("structure", help="the file, validate() and the SQL rules, with planted faults")
-    p = sub.add_parser("compare", help="the nine dataset results against the committed files")
+    p = sub.add_parser("compare", help="the ten dataset results against the committed files")
     group = p.add_mutually_exclusive_group(required=True)
     group.add_argument("--results", help="folder or dashboard.zip with the CSV files of notebook 12")
     group.add_argument("--selftest", action="store_true", help="check the comparison itself")

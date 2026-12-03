@@ -1,4 +1,4 @@
-"""Compare the nine dataset results of the dashboard with the committed files and the recorded totals.
+"""Compare the ten dataset results of the dashboard with the committed files and the recorded totals.
 
 Used by `tests/check_dashboard.py compare` on the CSV files that notebook 12_dashboard_check exports, and by
 notebook 12 itself before it writes them. Every result is read as text (`pd.read_csv` with `dtype=str`), as a
@@ -12,6 +12,10 @@ Expected values:
 - `docs/week8/a2_inputs/a2_inputs_park_month.csv`: visits and every cell of park_month;
 - `docs/star_runs/queries/q02_*.csv`, `q03_*.csv`, `q07_*.csv` (11_queries on Databricks, 2026-12-02): every cell
   of the three reused queries, and the park totals and busiest-hour shares of hour_of_day_pt;
+- the primary rows of `docs/week8/a2_inputs/a2_forecast_summary.csv` and `docs/week8/news_inputs/
+  news_forecast_summary.csv` (the exports of the run-once tests 06 and 08): every cell of forecast_tests, the MAPEs
+  rounded half up to 2 decimals; the parks where R is lower, 3 and 2, are those of docs/week8/a2_part2_result.md
+  and news_test_result.md;
 - the totals below, copied from DESIGN in `tests/check_detail_star.py` (lines 111-134; that module imports duckdb,
   so it is not imported here). The Databricks run of 10 printed the same row counts (the bullet on 10 under
   "On Databricks" in `docs/star_schema.md`), and the run of 09 printed 5, 132, 660, 660, 132 and 660
@@ -23,6 +27,7 @@ from __future__ import annotations
 import io
 import math
 import zipfile
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 import pandas as pd
@@ -35,6 +40,10 @@ MIN_HOUR_COUNT = 10  # smallest park x Pacific hour count the dashboard may show
 FACT_PARK_DAY = Path("docs/star_runs/fact_park_day.csv")
 PARK_MONTH = Path("docs/week8/a2_inputs/a2_inputs_park_month.csv")
 QUERY_RESULTS = Path("docs/star_runs/queries")
+FORECAST_SUMMARIES = {"bookings": Path("docs/week8/a2_inputs/a2_forecast_summary.csv"),
+                      "news": Path("docs/week8/news_inputs/news_forecast_summary.csv")}
+HELD_OUT_MONTHS = 21                           # 2024-01 to 2025-09
+PARKS_R_LOWER = {"bookings": 3, "news": 2}     # a2_part2_result.md line 19, news_test_result.md line 20
 
 # From DESIGN of tests/check_detail_star.py
 FACT_RESERVATION_ROWS = 7_537_757
@@ -62,7 +71,7 @@ def read_csv_text(text: str) -> pd.DataFrame:
 
 
 def load_results(path: Path) -> dict:
-    """The CSV text of each dataset, from a folder or a zip that holds <dataset>.csv for all nine."""
+    """The CSV text of each dataset, from a folder or a zip that holds <dataset>.csv for all ten."""
     names = [d.name for d in db.DATASETS]
     if path.suffix.lower() == ".zip":
         with zipfile.ZipFile(path) as z:
@@ -141,8 +150,30 @@ def column_sum(df: pd.DataFrame, column: str) -> int:
     return int(sum(int(v) for v in df[column] if v != ""))
 
 
+def round2(text: str) -> Decimal:
+    """A number rounded half up to 2 decimals, as ROUND(x, 2) does in Databricks SQL."""
+    return Decimal(text).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def forecast_tests_expected(root: Path = ROOT) -> pd.DataFrame:
+    """forecast_tests as the primary rows of the two committed summaries imply it, every cell as text."""
+    rows = []
+    for signal, path in FORECAST_SUMMARIES.items():
+        summary = pd.read_csv(root / path, dtype=str, keep_default_na=False)
+        for _, s in summary[summary["check"] == "primary"].iterrows():
+            lower = {"True": 1, "False": 0}[s["r_lower"]]
+            mape_b, mape_r = round2(s["error_b"]), round2(s["error_r"])
+            rows.append({"park_code": s["park_code"], "signal": signal, "bar_label": f"{s['park_code']} {signal}",
+                         "held_out_months": s["n_months"], "mape_b": str(mape_b), "mape_r": str(mape_r),
+                         "mape_reduction": str(mape_b - mape_r),
+                         "res_lowered": str(lower if signal == "bookings" else 0),
+                         "news_lowered": str(lower if signal == "news" else 0),
+                         "months_r_lower": s["months_r_lower"]})
+    return pd.DataFrame(rows, columns=db.BY_NAME["forecast_tests"].columns)
+
+
 def compare(texts: dict, root: Path = ROOT) -> tuple:
-    """Compares the nine results (CSV text per dataset name). Returns (lines, problems): one line per dataset that
+    """Compares the ten results (CSV text per dataset name). Returns (lines, problems): one line per dataset that
     matches, and every difference found."""
     r = Report()
     frames = {}
@@ -242,4 +273,21 @@ def compare(texts: dict, root: Path = ROOT) -> tuple:
                     f"{QUERY_RESULTS.as_posix()}/{name}.csv: columns differ from the dataset"):
             if r.cells(name, frames[name], want_q, keys, list(want_q.columns)):
                 r.lines.append(f"{name}: {len(want_q)} rows, every cell = {QUERY_RESULTS.as_posix()}/{name}.csv")
+
+    # forecast_tests: every cell = the primary rows of the two test summaries; the counts the texts state; every bar
+    # in the chart's custom order
+    tests, want_tests = frames["forecast_tests"], forecast_tests_expected(root)
+    ok = r.cells("forecast_tests", tests, want_tests, ["signal", "park_code"], list(want_tests.columns))
+    for signal, column in (("bookings", "res_lowered"), ("news", "news_lowered")):
+        n = column_sum(tests, column)
+        ok &= r.expect(n == PARKS_R_LOWER[signal], f"forecast_tests: {column} sums to {n}, the result documents say "
+                                                   f"{PARKS_R_LOWER[signal]}")
+    ok &= r.expect(all(v == str(HELD_OUT_MONTHS) for v in tests["held_out_months"]),
+                   f"forecast_tests: held_out_months other than {HELD_OUT_MONTHS}")
+    ok &= r.expect(sorted(tests["bar_label"]) == sorted(db.HELD_OUT_BARS),
+                   f"forecast_tests: bar labels {sorted(tests['bar_label'])}, the chart orders {db.HELD_OUT_BARS}")
+    if ok:
+        r.lines.append(f"forecast_tests: 10 rows, every cell = the primary rows of "
+                       f"{' and '.join(p.name for p in FORECAST_SUMMARIES.values())}; R lower in "
+                       f"{PARKS_R_LOWER['bookings']} of 5 parks (bookings) and {PARKS_R_LOWER['news']} of 5 (news)")
     return r.lines, r.problems

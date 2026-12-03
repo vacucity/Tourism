@@ -2,24 +2,26 @@
 # MAGIC %md
 # MAGIC # 12 Dashboard check: the datasets of the AI/BI dashboard, run and compared
 # MAGIC
-# MAGIC The AI/BI dashboard `databricks/dashboard/nps_tourism.lvdash.json` reads nine datasets: the six SQL files
+# MAGIC The AI/BI dashboard `databricks/dashboard/nps_tourism.lvdash.json` reads ten datasets: the seven SQL files
 # MAGIC of `databricks/dashboard/datasets/` and the queries q02, q03 and q07 of `databricks/queries/`.
 # MAGIC `src/dashboard_build.py` builds the dashboard file from them. This notebook runs in four steps:
 # MAGIC 1. **Build and validate**: builds the dashboard in memory from the files of this Git folder and checks it with
 # MAGIC    `validate()` (datasets, fields, layout, the Park filter, no e-mail address, path or id).
-# MAGIC 2. **Run and check**: runs each dataset query once on the star of `09_star_schema` and `10_detail_star` and
-# MAGIC    compares every result with the committed files and recorded totals (`src/dashboard_results.py`):
-# MAGIC    `fact_park_day.csv`, `a2_inputs_park_month.csv`, the committed results of q02, q03 and q07, and the totals of
-# MAGIC    `10_detail_star`. The smallest park x Pacific hour count must be at least 10. A failed check stops the run
-# MAGIC    before any file is written.
+# MAGIC 2. **Run and check**: runs each dataset query once, on the star of `09_star_schema` and `10_detail_star` and
+# MAGIC    on the forecast test summaries of `06_forecast_test` and `08_news_test`, and compares every result with the
+# MAGIC    committed files and recorded totals (`src/dashboard_results.py`): `fact_park_day.csv`,
+# MAGIC    `a2_inputs_park_month.csv`, the committed results of q02, q03 and q07, `a2_forecast_summary.csv`,
+# MAGIC    `news_forecast_summary.csv`, and the totals of `10_detail_star`. The smallest park x Pacific hour count must
+# MAGIC    be at least 10. A failed check stops the run before any file is written.
 # MAGIC 3. **Export**: each result is written to `/Volumes/workspace/nps_tourism/exports/dashboard/<dataset>.csv` and
-# MAGIC    read back, then `dashboard.zip` with all nine.
+# MAGIC    read back, then `dashboard.zip` with all ten.
 # MAGIC 4. **File check**: if the committed `.lvdash.json` can be read as a file here, it must equal the build. It comes
 # MAGIC    last, so that the datasets are checked and exported in any case.
 # MAGIC
 # MAGIC Run it after `11_queries`, from the Git folder, with **Run all**: every cell relies on the first one. Safe to
 # MAGIC rerun: the files are overwritten. Every result is an aggregate (totals, counts per table, park-day, park-month,
-# MAGIC park x Pacific hour, park x cut-off, park); `fact_reservation` is read only through `COUNT` and `GROUP BY`.
+# MAGIC park x Pacific hour, park x cut-off, park, park x signal); `fact_reservation` is read only through `COUNT` and
+# MAGIC `GROUP BY`.
 
 # COMMAND ----------
 
@@ -64,9 +66,10 @@ sys.path.insert(0, str(ROOT / "src"))
 import dashboard_build  # noqa: E402
 import dashboard_results  # noqa: E402
 
-# A session opened before the last Pull would otherwise keep the old code
-importlib.reload(dashboard_build)
-importlib.reload(dashboard_results)
+# A session opened before the last Pull would otherwise keep the old code. Assigned, so that the cell does not
+# display the module, whose path names the user folder
+dashboard_build = importlib.reload(dashboard_build)
+dashboard_results = importlib.reload(dashboard_results)
 
 # COMMAND ----------
 
@@ -167,7 +170,7 @@ for name in csv_texts:
 # MAGIC 2. For `dashboard.zip`, click the kebab menu (three dots), then **Download file**. If the browser adds ` (1)` to
 # MAGIC    the name, rename the file back.
 # MAGIC 3. From the repository root, run the same comparison on the laptop, with `<folder>` the folder that holds the
-# MAGIC    zip. The last line must be `RESULT: the 9 dataset results match`:
+# MAGIC    zip. The last line must be `RESULT: the 10 dataset results match`:
 # MAGIC
 # MAGIC    ```
 # MAGIC    uv run --no-project --python 3.12 --with pandas==2.2.3 python -I tests/check_dashboard.py compare --results <folder>/dashboard.zip

@@ -1,13 +1,17 @@
 """Build the AI/BI dashboard file databricks/dashboard/nps_tourism.lvdash.json from its sources.
 
-The dashboard has three pages (data and grain; reservations as a signal; conclusion) and nine
-datasets: the six SQL files of databricks/dashboard/datasets/ and three query files of databricks/queries/ (q02, q03,
-q07), reused as 11_queries runs them. Pages and widgets are data in this file. Each widget helper takes its
+The dashboard has four pages (the answer; in-sample signals; the 07:00 release rush; the lakehouse, its scale and
+grain) and ten datasets: the seven SQL files of databricks/dashboard/datasets/ and three query files of
+databricks/queries/ (q02, q03, q07), reused as 11_queries runs them. Nine datasets read the star of 09_star_schema and
+10_detail_star; forecast_tests reads the held-out results that the run-once tests 06_forecast_test and 08_news_test
+wrote (a2_forecast_summary, news_forecast_summary). Pages and widgets are data in this file. Each widget helper takes its
 widgetType, spec version and query form (disaggregated or not) from a widget of an official example dashboard, named
 in its docstring:
   NYC      the bundle example nyc_taxi_trip_analysis.lvdash.json (github.com/databricks/bundle-examples)
   LAKEFLOW "LakeFlow System Tables Dashboard v0.1.lvdash.json" (github.com/databricks/tmm, System-Tables-Demo/Lakeflow)
   GENIE    "Genie Usage Dashboard.lvdash.json" (same repository, System-Tables-Demo/Genie-Observability)
+  DBDEMOS  the AI/BI demos customer-support.lvdash.json and supply-chain.lvdash.json
+           (github.com/databricks-demos/dbdemos-notebooks, aibi/)
 In those examples, colour mappings appear only on bar charts and frame descriptions on bar charts, counters, tables
 and filters; here both are also set on the line and scatter charts.
 
@@ -29,6 +33,7 @@ import hashlib
 import json
 import re
 import sys
+from datetime import date
 from pathlib import Path
 from typing import NamedTuple
 
@@ -50,6 +55,13 @@ ROW_LEVEL_COLUMNS = {
 }
 
 PARK_COLOURS = {"GRCA": "#077A9D", "GRSM": "#00A972", "YELL": "#FFAB00", "YOSE": "#FF3621", "ZION": "#AB4057"}
+# The two signals of the held-out chart: two more colours of the NYC 2c147a61 mark.colors list, neither a park colour
+SIGNAL_COLOURS = {"bookings": "#8BCAE7", "news": "#919191"}
+# The bars of the held-out chart: parks from the largest to the smallest error saved by bookings, news next to them
+HELD_OUT_PARKS = ["ZION", "GRCA", "YOSE", "GRSM", "YELL"]
+HELD_OUT_BARS = [f"{p} {s}" for p in HELD_OUT_PARKS for s in SIGNAL_COLOURS]
+EVENT_COLOUR = "#919191"  # the vertical event lines on the time charts (NYC 2c147a61 mark.colors)
+DATE_VALUE = re.compile(r"\d{4}-\d{2}-\d{2}T00:00:00\.000")
 
 
 class Dataset(NamedTuple):
@@ -57,7 +69,7 @@ class Dataset(NamedTuple):
     path: str             # source file, relative to the repository root
     columns: tuple        # output columns, in order (tests/check_dashboard.py compares them with the SQL)
     rows: tuple           # (fewest, most) rows of the result
-    park_filter: bool     # bound to the Park filter of page 2
+    park_filter: bool     # bound to the Park filter of page 3
 
 
 DATASETS = (
@@ -72,12 +84,12 @@ DATASETS = (
     Dataset("site_nights_daily", "databricks/dashboard/datasets/d04_site_nights_daily.sql",
             ("park_code", "date_key", "calendar_date", "camping_site_nights"), (9130, 9130), False),
     Dataset("park_month", "databricks/dashboard/datasets/d05_park_month.sql",
-            ("park_code", "month_key", "month_start", "visitors"), (660, 660), True),
+            ("park_code", "month_key", "month_start", "visitors"), (660, 660), False),
     Dataset("hour_of_day_pt", "databricks/dashboard/datasets/d06_hour_of_day_pt.sql",
             ("park_code", "hour_pt", "hour_label", "reservations", "pct_of_park"), (5, 120), True),
     Dataset("q02_otb_lead_times", "databricks/queries/q02_otb_lead_times.sql",
             ("park_code", "days_before_day1", "share_of_day1_book", "months", "corr_raw", "corr_vs_usual_month",
-             "months_vs_last_year", "corr_vs_last_year"), (30, 30), True),
+             "months_vs_last_year", "corr_vs_last_year"), (30, 30), False),
     Dataset("q03_release_rush", "databricks/queries/q03_release_rush.sql",
             ("park_code", "timed_camping_reservations", "busiest_hour_pt", "busiest_hour_pct",
              "busiest_cell_day_of_month", "busiest_cell_hour_pt", "busiest_cell_pct", "busiest_cell_first_15min_pct",
@@ -85,6 +97,10 @@ DATASETS = (
     Dataset("q07_signal_comparison", "databricks/queries/q07_signal_comparison.sql",
             ("park_code", "months", "corr_bookings_day1", "corr_news_prev_month", "corr_search_prev_month",
              "corr_site_nights_same_month", "corr_news_same_month", "r2_bookings", "r2_added_by_news"), (5, 5), False),
+    # Last, so that the planted faults that pick a dataset by position still pick the same one
+    Dataset("forecast_tests", "databricks/dashboard/datasets/d07_forecast_tests.sql",
+            ("park_code", "signal", "bar_label", "held_out_months", "mape_b", "mape_r", "mape_reduction",
+             "res_lowered", "news_lowered", "months_r_lower"), (10, 10), False),
 )
 BY_NAME = {d.name: d for d in DATASETS}
 
@@ -172,11 +188,16 @@ def summed(name: str) -> tuple:
     return f"sum({name})", f"SUM(`{name}`)"
 
 
-def park_colour(display_name: str = "Park") -> dict:
-    """Colour by park, the same colour for a park on every chart (mappings as in LAKEFLOW 9a043919)."""
-    return {"displayName": display_name, "fieldName": "park_code",
+def colour_by(field: str, display_name: str, colours: dict) -> dict:
+    """Colour by the values of a field, each value its fixed colour (mappings as in LAKEFLOW 9a043919)."""
+    return {"displayName": display_name, "fieldName": field,
             "scale": {"type": "categorical",
-                      "mappings": [{"value": p, "color": c} for p, c in sorted(PARK_COLOURS.items())]}}
+                      "mappings": [{"value": v, "color": c} for v, c in sorted(colours.items())]}}
+
+
+def park_colour() -> dict:
+    """Colour by park, the same colour for a park on every chart."""
+    return colour_by("park_code", "Park", PARK_COLOURS)
 
 
 # (widgetType, spec version, disaggregated) of the helpers below, each taken from an official example
@@ -185,6 +206,8 @@ SHAPES = {("counter", 2, False), ("line", 3, False), ("scatter", 3, True), ("bar
 
 COUNT_FORMAT = {"abbreviation": "none", "decimalPlaces": {"places": 0, "type": "max"}, "type": "number-plain"}
 AXIS_FORMAT = {"abbreviation": "compact", "decimalPlaces": {"places": 2, "type": "max"}, "type": "number-plain"}
+R_FORMAT = {"abbreviation": "none", "decimalPlaces": {"places": 3, "type": "max"}, "type": "number-plain"}
+TB_FORMAT = {"abbreviation": "none", "decimalPlaces": {"places": 2, "type": "exact"}, "type": "number-plain"}
 
 
 def text_box(name: str, pos: dict, lines: list) -> dict:
@@ -193,7 +216,8 @@ def text_box(name: str, pos: dict, lines: list) -> dict:
 
 
 def counter(name: str, pos: dict, dataset: str, field: str, title: str, description: str, fmt: dict) -> dict:
-    """Counter v2 (NYC 8a537060), the value summed over the dataset's rows (one row here)."""
+    """Counter v2 (NYC 8a537060), the value summed over the dataset's rows (heft has one row; forecast_tests has
+    10, with res_lowered and news_lowered 0 or 1 per row)."""
     value = summed(field)
     return {"position": pos, "widget": {
         "name": name,
@@ -202,18 +226,30 @@ def counter(name: str, pos: dict, dataset: str, field: str, title: str, descript
                  "frame": frame(title, description), "version": 2, "widgetType": "counter"}}}
 
 
+def vertical_line(day: str, label: str) -> dict:
+    """A labelled vertical line at a day of a temporal x (DBDEMOS customer-support a_line_res and supply-chain
+    hero_onhand, both line v3; hero_onhand also colours its series, with a plain hex colour for the line). A day
+    that is not a calendar date stops the build."""
+    date.fromisoformat(day)
+    return {"type": "vertical-line",
+            "encodings": {"x": {"dataValue": f"{day}T00:00:00.000", "dataType": "DATETIME"},
+                          "label": {"value": label}, "color": {"value": EVENT_COLOUR}}}
+
+
 def line(name: str, pos: dict, dataset: str, x: tuple, x_title: str, y: str, y_title: str,
-         title: str, description: str) -> dict:
-    """Line v3 (LAKEFLOW 207659f0): x truncated to a period (temporal), y summed, one line per park."""
+         title: str, description: str, events: list = ()) -> dict:
+    """Line v3 (LAKEFLOW 207659f0): x truncated to a period (temporal), y summed, one line per park; events are
+    (day, label) pairs drawn as vertical lines."""
     y_field = summed(y)
+    spec = {"encodings": {"x": {"displayName": x_title, "fieldName": x[0], "scale": {"type": "temporal"}},
+                          "y": {"displayName": y_title, "fieldName": y_field[0], "format": AXIS_FORMAT,
+                                "scale": {"type": "quantitative"}},
+                          "color": park_colour()},
+            "frame": frame(title, description), "version": 3, "widgetType": "line"}
+    if events:
+        spec["annotations"] = [vertical_line(day, label) for day, label in events]
     return {"position": pos, "widget": {
-        "name": name,
-        "queries": main_query(dataset, [column("park_code"), x, y_field], False),
-        "spec": {"encodings": {"x": {"displayName": x_title, "fieldName": x[0], "scale": {"type": "temporal"}},
-                               "y": {"displayName": y_title, "fieldName": y_field[0], "format": AXIS_FORMAT,
-                                     "scale": {"type": "quantitative"}},
-                               "color": park_colour()},
-                 "frame": frame(title, description), "version": 3, "widgetType": "line"}}}
+        "name": name, "queries": main_query(dataset, [column("park_code"), x, y_field], False), "spec": spec}}
 
 
 def scatter(name: str, pos: dict, dataset: str, x: str, x_title: str, y: str, y_title: str,
@@ -231,21 +267,30 @@ def scatter(name: str, pos: dict, dataset: str, x: str, x_title: str, y: str, y_
 
 
 def stacked_bar(name: str, pos: dict, dataset: str, x: str, x_title: str, x_order: list, y: str, y_title: str,
-                title: str, description: str) -> dict:
-    """Bar v3 stacked by park (LAKEFLOW 9a043919), x categorical in a fixed order (GENIE
-    spending_percentiles_chart: "sort": {"by": "custom-order", ...})."""
+                title: str, description: str, colour: dict | None = None, labels: bool = False,
+                y_format: dict = AXIS_FORMAT) -> dict:
+    """Bar v3 stacked by a colour field, by park unless colour is given (LAKEFLOW 9a043919), x categorical in a
+    fixed order (GENIE spending_percentiles_chart: "sort": {"by": "custom-order", ...}). labels=True shows each
+    bar's value (GENIE daily_unique_users_chart, also a stacked bar v3: "label": {"show": true}) in y_format. The
+    query has the colour field, x and y, each once (the colour field may be x itself)."""
+    colour = colour or park_colour()
     y_field = summed(y)
+    fields = []
+    for f in [column(colour["fieldName"]), column(x), y_field]:
+        if f[0] not in [n for n, _ in fields]:
+            fields.append(f)
+    encodings = {"x": {"axis": {"title": x_title}, "displayName": x_title, "fieldName": x,
+                       "scale": {"type": "categorical", "sort": {"by": "custom-order", "orderedValues": x_order}}},
+                 "y": {"axis": {"title": y_title}, "displayName": y_title, "fieldName": y_field[0],
+                       "format": y_format, "scale": {"type": "quantitative"}},
+                 "color": colour}
+    if labels:
+        encodings["label"] = {"show": True}
     return {"position": pos, "widget": {
         "name": name,
-        "queries": main_query(dataset, [column("park_code"), column(x), y_field], False),
-        "spec": {"encodings": {"x": {"axis": {"title": x_title}, "displayName": x_title, "fieldName": x,
-                                     "scale": {"type": "categorical",
-                                               "sort": {"by": "custom-order", "orderedValues": x_order}}},
-                               "y": {"axis": {"title": y_title}, "displayName": y_title, "fieldName": y_field[0],
-                                     "format": AXIS_FORMAT, "scale": {"type": "quantitative"}},
-                               "color": park_colour()},
-                 "frame": frame(title, description), "mark": {"layout": "stack"}, "version": 3,
-                 "widgetType": "bar"}}}
+        "queries": main_query(dataset, fields, False),
+        "spec": {"encodings": encodings, "frame": frame(title, description), "mark": {"layout": "stack"},
+                 "version": 3, "widgetType": "bar"}}}
 
 
 # Column kinds of a table: (type, displayAs, alignContent, numberFormat)
@@ -337,26 +382,96 @@ TITLE_LINES = [
     "Yosemite (YOSE), Grand Canyon (GRCA), Zion (ZION) and Great Smoky Mountains (GRSM)? 5 parks x 132 months "
     "(2015-01 to 2025-12) = 660 park-months, from a star schema in Databricks.",
     "",
-    CITATION,
+    # README.md 6-8, 28; docs/week8/a2_part2_result.md 11-20; docs/week8/news_test_result.md 11-20
+    "**Answer.** Held out over 21 months (2024-01 to 2025-09), camping reservations on the books at day 1 lowered "
+    "the forecast error in 3 of 5 parks, the minimum the proposal set; news coverage of the month before lowered it "
+    "in 2 of 5, a descriptive result.",
+]
+FOOTER_LINES = [CITATION]  # at the foot of every page
+
+# The held-out chart (docs/week8/a2_part2_result.md 3, 7-20, 32, 38-60; news_test_result.md 3, 7-27, 39, 45-47)
+HELD_OUT_READ = [
+    "### How to read",
+    "",
+    "- Each bar is B's MAPE minus R's over the 21 held-out months, both rounded to 2 decimals as the pass rules "
+    "compare them. Above 0, the signal lowered the error.",
+    "- B is the seasonal baseline. R multiplies B by exp(delta x d): d is the signal minus its usual level for the "
+    "calendar month, and delta is fitted once on the training months.",
+    "- Both tests were pre-registered and ran once. The news result is descriptive (2 of 5 parks, 3 needed) and is "
+    "marked below the 0.90 precision bar.",
+    "- YELL's reservation effect is fitted on its 22 complete training months, 2022-03 to 2023-12; 5 of them are the "
+    "flood months 2022-06 to 2022-10.",
 ]
 
+# The checked bullets of the conclusion, word for word, the held-out test first; each with a lead-in
 CONCLUSION_LINES = [
     "## Conclusion",
     "",
-    "- In-sample, camping bookings on the books at day 1 move with deseasonalized visits in ZION (r = 0.489) and "
-    "GRSM (0.480), weakly in GRCA (0.226); YOSE (0.150) and YELL (0.066) are below the size that can be told from 0.",
-    "- Held out (21 months, 2024-01 to 2025-09, test A2), bookings lowered the forecast error (MAPE) in GRCA (16.39 "
-    "to 15.89), YOSE (8.19 to 8.06) and ZION (12.40 to 10.12): 3 of 5 parks, the minimum the proposal set. They "
-    "raised it in GRSM (12.39 to 13.09) and YELL (16.97 to 21.93). YOSE's margin (0.13) can be reversed by one "
-    "left-out month, and GRCA's comes from 2025-07 to 2025-09. Of GRCA, YOSE and ZION, only ZION has a reservation "
-    "effect (fitted on the training months) more than twice its standard error.",
-    "- 29.60% of Yosemite's timed camping reservations (FY2018-FY2025) were made in one hour of the month: the 15th, "
-    "07:00-07:59 Pacific.",
-    "- Last month's news adds 0.000 to 0.015 of R², except in YELL (0.179), where it comes from a negative "
+    "- **Anticipate.** Held out (21 months, 2024-01 to 2025-09, test A2), bookings lowered the forecast error (MAPE) "
+    "in GRCA (16.39 to 15.89), YOSE (8.19 to 8.06) and ZION (12.40 to 10.12): 3 of 5 parks, the minimum the proposal "
+    "set. They raised it in GRSM (12.39 to 13.09) and YELL (16.97 to 21.93). YOSE's margin (0.13) can be reversed by "
+    "one left-out month, and GRCA's comes from 2025-07 to 2025-09. Of GRCA, YOSE and ZION, only ZION has a "
+    "reservation effect (fitted on the training months) more than twice its standard error.",
+    "- **Explain.** In-sample, camping bookings on the books at day 1 move with deseasonalized visits in ZION "
+    "(r = 0.489) and GRSM (0.480), weakly in GRCA (0.226); YOSE (0.150) and YELL (0.066) are below the size that can "
+    "be told from 0.",
+    "- **News.** Last month's news adds 0.000 to 0.015 of R², except in YELL (0.179), where it comes from a negative "
     "correlation (-0.417) over 43 months that include the June 2022 flood; without the five flood months news adds "
     "0.010. The news forecast test is descriptive (2 of 5 parks, 3 needed), and the URL rule is below the 0.90 "
     "precision bar.",
-    "- These are correlations, not causes. Reservation counts are gross. Fiscal years run October to September.",
+    "- **Release rush.** 29.60% of Yosemite's timed camping reservations (FY2018-FY2025) were made in one hour of the "
+    "month: the 15th, 07:00-07:59 Pacific.",
+    "- **Caveats.** These are correlations, not causes. Reservation counts are gross. Fiscal years run October to "
+    "September.",
+]
+
+# Page 2 (docs/queries.md 93-95: the sample of Q02; 287: Q07 uses the same sample; 122; 358)
+IN_SAMPLE_LINES = [
+    "## In-sample: bookings, news and visits",
+    "",
+    "Correlations with visits once seasonality is removed, over the complete months without the 2020-03..2020-12 "
+    "closure window that A2 left out: 110 months per park, 43 for YELL (2022-03..2025-09). " + IN_SAMPLE + " "
+    + NOT_CAUSES,
+]
+Q02_READ = [
+    "### How to read",
+    "",
+    "- Each point is one park at one cut-off: r between the camping reservations on the books N days before day 1 "
+    "of a month and that month's visits, both taken against the park's usual value for the calendar month.",
+    "- " + SMALL_R,
+    "- " + FLOOD,
+]
+Q07_NOTES = ["### Notes on Q07", "", "- " + AFTER_MONTH, "- " + NEWS_MEASURE, "- " + YELL_NEWS]
+
+# Page 3
+RUSH_LINES = [
+    "## The 07:00 release rush",
+    "",
+    "When in the day were timed camping reservations made, in Pacific time? Pick parks in the filter to see them "
+    "alone.",
+]
+HOUR_READ = ["### How to read", "", "- " + ORDER_TIMES, "- " + GROSS, "- " + CONCENTRATION]
+
+# Page 4: README.md 69-75 (the pipeline diagram), 153-155 (notebooks 10-12) and 116-118 (GDELT scan);
+# docs/star_schema.md 410-415 (fact_news_match, fact_gkg_file); README.md 27 (URL-rule precision)
+PIPELINE_LINES = [
+    "## Lakehouse: scale and grain",
+    "",
+    "**Pipeline.** Landing Volume (00) → Bronze, Silver and Gold (01-03, 05, 07) → star schema (09: 2 dimensions, "
+    "4 facts) → detail star (10: 3 dimensions, 4 facts) → queries (11) and this dashboard (12 checks its datasets). "
+    "The run-once forecast tests (06, 08) read Gold and wrote the held-out results on page 1.",
+    "",
+    "**GDELT.** The GKG archive, files listed 2015-02-18 to 2026-11-08, was scanned in full on one laptop. Databricks "
+    "holds one audit row per file, with its record count (fact_gkg_file), and one row per GKG record, URL and park "
+    "it names (fact_news_match). The news signal counts only the matches that pass the URL rule, whose precision "
+    "(P = 0.5022) is below the 0.90 bar.",
+]
+NIGHTS_NOTES = [
+    "### Notes on site-nights",
+    "",
+    "- FY2021-FY2025: all five parks have camping. " + SITE_NIGHTS,
+    "- " + GROSS + " YELL's peak (2022-06-17) falls in the June 2022 flood closure: gross counts keep the bookings "
+    "that the closure cancelled.",
 ]
 
 HOURS = [f"{h:02d}" for h in range(24)]
@@ -365,27 +480,116 @@ HOURS = [f"{h:02d}" for h in range(24)]
 # ---------------------------------------------------------------- pages
 
 def pages() -> list:
-    """The three pages: (name, display name, widgets). Positions are x, y, width, height on 6 columns."""
+    """The four pages, the answer first: (name, display name, widgets). Positions are x, y, width, height on 6
+    columns. Each page opens with a header text and ends with the data sources; chart descriptions are one line,
+    and the caveats are in a card beside the chart or in notes under it. The Park filter is on page 3, bound to the
+    datasets marked park_filter."""
     filtered = [d.name for d in DATASETS if d.park_filter]
     return [
-        ("p1_data", "1 Data and grain", [
-            text_box("t_title", at(0, 0, 6, 3), TITLE_LINES),
-            counter("c_res", at(0, 3, 2, 2), "heft", "reservations",
-                    "RIDB reservations with a stay start date (count only; gross)",
-                    "Counted in SQL: no reservation is listed. " + GROSS, COUNT_FORMAT),
-            counter("c_rec", at(2, 3, 2, 2), "heft", "gkg_records", "GDELT GKG records scanned",
-                    "Records in the GKG files of the full archive scan (fact_gkg_file).", COUNT_FORMAT),
-            counter("c_tb", at(4, 3, 2, 2), "heft", "tb_downloaded", "TB downloaded from GDELT (zipped)",
-                    "1 TB = 10^12 bytes. Decompressed: 9.06 TB (fact_gkg_file).",
-                    {"abbreviation": "none", "decimalPlaces": {"places": 2, "type": "exact"},
-                     "type": "number-plain"}),
-            table("tb_tables", at(0, 5, 6, 7), "star_tables",
+        ("p1_answer", "1 Answer", [
+            text_box("t_title", at(0, 0, 6, 4), TITLE_LINES),
+            counter("c_heldout_res", at(0, 4, 3, 3), "forecast_tests", "res_lowered",
+                    "Parks of 5 where reservations lowered the held-out error (3 needed)",
+                    "Test A2, 21 held-out months, 2024-01 to 2025-09.", COUNT_FORMAT),
+            counter("c_heldout_news", at(3, 4, 3, 3), "forecast_tests", "news_lowered",
+                    "Parks of 5 where last month's news lowered the held-out error (3 needed)",
+                    "News test, the same months; descriptive.", COUNT_FORMAT),
+            stacked_bar("b_heldout", at(0, 7, 4, 8), "forecast_tests", "bar_label", "Park and signal", HELD_OUT_BARS,
+                        "mape_reduction", "MAPE points saved (B minus R)",
+                        "Held out, 2024-01 to 2025-09: forecast error saved by each signal (MAPE points; above 0 = "
+                        "lower error)",
+                        "Bookings: test A2. News: the news test.",
+                        colour=colour_by("signal", "Signal", SIGNAL_COLOURS), labels=True),
+            text_box("t_heldout_read", at(4, 7, 2, 8), HELD_OUT_READ),
+            text_box("t_concl", at(0, 15, 6, 8), CONCLUSION_LINES),
+            text_box("t_foot1", at(0, 23, 6, 2), FOOTER_LINES),
+        ]),
+        ("p2_in_sample", "2 In-sample: bookings, news and visits", [
+            text_box("t_p2", at(0, 0, 6, 2), IN_SAMPLE_LINES),
+            line("l_visits", at(0, 2, 6, 6), "park_month",
+                 ("monthly(month_start)", 'DATE_TRUNC("MONTH", `month_start`)'), "Month",
+                 "visitors", "Recreation visits", "NPS recreation visits per month, 2015-2025",
+                 "NPS recreation visits, calendar months.",
+                 events=[("2020-03-01", "2020-03 to 2020-12: closure window, left out of A2"),
+                         ("2024-01-01", "2024-01: A2's held-out months start")]),
+            scatter("s_q02", at(0, 8, 4, 7), "q02_otb_lead_times",
+                    "days_before_day1", "Days before day 1 of the stay month",
+                    "corr_vs_usual_month", "r, deseasonalized",
+                    "In-sample: ZION and GRSM bookings move with deseasonalized visits at all six cut-offs, day 1 to "
+                    "150 days before (r 0.285 to 0.510)",
+                    "Q02: bookings on the books vs visits, by days before day 1."),
+            text_box("t_q02_read", at(4, 8, 2, 7), Q02_READ),
+            stacked_bar("b_r_book", at(0, 15, 3, 6), "q07_signal_comparison", "park_code", "Park", HELD_OUT_PARKS,
+                        "corr_bookings_day1", "r", "r: camping bookings on the books at day 1 vs deseasonalized "
+                        "visits (Q07)", SMALL_R, labels=True, y_format=R_FORMAT),
+            stacked_bar("b_r_news", at(3, 15, 3, 6), "q07_signal_comparison", "park_code", "Park", HELD_OUT_PARKS,
+                        "corr_news_prev_month", "r", "r: last month's news vs deseasonalized visits (Q07)",
+                        "URL-rule news; YELL's 43 months include the June 2022 flood.", labels=True,
+                        y_format=R_FORMAT),
+            table("tb_q07", at(0, 21, 6, 6), "q07_signal_comparison",
+                  [("park_code", "Park", "text"), ("months", "Months", "int"),
+                   ("corr_bookings_day1", "r bookings day 1", "r"),
+                   ("corr_news_prev_month", "r news last month", "r"),
+                   ("corr_search_prev_month", "r search last month", "r"),
+                   ("corr_site_nights_same_month", "r site-nights same month", "r"),
+                   ("corr_news_same_month", "r news same month", "r"),
+                   ("r2_bookings", "R² bookings", "r"), ("r2_added_by_news", "R² added by news", "r")],
+                  "In-sample: day-1 bookings move with deseasonalized visits in ZION and GRSM; last month's news "
+                  "correlates at -0.42 to -0.03 in all five parks (Q07)",
+                  "R² bookings: the share of the deseasonalized month-to-month variation in visits that day-1 "
+                  "bookings explain; R² added by news: what last month's news adds beyond bookings."),
+            text_box("t_q07_notes", at(0, 27, 6, 4), Q07_NOTES),
+            text_box("t_foot2", at(0, 31, 6, 2), FOOTER_LINES),
+        ]),
+        ("p3_release_rush", "3 The 07:00 release rush", [
+            text_box("t_p3", at(0, 0, 4, 2), RUSH_LINES),
+            park_filter("f_park", at(4, 0, 2, 2), filtered, "Park"),
+            stacked_bar("b_hour", at(0, 2, 4, 8), "hour_of_day_pt", "hour_label",
+                        "Pacific hour of the order (07 = 07:00-07:59)", HOURS, "reservations",
+                        "Timed camping reservations", "07:00 Pacific is the busiest hour of the day in all five parks",
+                        "Timed camping reservations per Pacific hour of the order, stacked by park."),
+            text_box("t_hour_read", at(4, 2, 2, 8), HOUR_READ),
+            table("tb_q03", at(0, 10, 6, 6), "q03_release_rush",
+                  [("park_code", "Park", "text"),
+                   ("timed_camping_reservations", "Reservations", "count"),
+                   ("busiest_hour_pct", "% at 07 PT, any day", "pct"),
+                   ("busiest_cell_day_of_month", "Busiest day (07 PT)", "int"),
+                   ("busiest_cell_pct", "% that hour", "pct"),
+                   ("busiest_cell_first_15min_pct", "% first 15 min", "pct"),
+                   ("second_cell_pct", "% 2nd-busiest hour", "pct"),
+                   ("median_lead_days_busiest_hour", "Median days ahead, 07 PT", "days"),
+                   ("median_lead_days_other_hours", "Median days ahead, other", "days")],
+                  "Yosemite: 29.60% of its timed camping reservations in one hour of the month, the 15th at "
+                  "07:00-07:59 PT (Q03)",
+                  "Shares of each park's timed camping reservations. The busiest hour of the month is 07 PT on the "
+                  "day shown: '% that hour' and '% first 15 min' are its shares, '% 2nd-busiest hour' the share of "
+                  "the second-busiest hour of the month. Days ahead: from the order to the start of the stay, for "
+                  "orders in the 07 PT hour of any day and in the other hours.",
+                  hidden=[("busiest_hour_pt", "busiest_hour_pt", "int"),
+                          ("busiest_cell_hour_pt", "busiest_cell_hour_pt", "int")]),
+            text_box("t_foot3", at(0, 16, 6, 2), FOOTER_LINES),
+        ]),
+        ("p4_lakehouse", "4 Lakehouse: scale and grain", [
+            text_box("t_pipeline", at(0, 0, 6, 5), PIPELINE_LINES),
+            counter("c_tbdec", at(0, 5, 2, 3), "heft", "tb_decompressed", "TB of GDELT GKG scanned (decompressed)",
+                    "1 TB = 10^12 bytes (fact_gkg_file).", TB_FORMAT),
+            counter("c_tb", at(2, 5, 2, 3), "heft", "tb_downloaded", "TB downloaded from GDELT (zipped)",
+                    "1 TB = 10^12 bytes (fact_gkg_file).", TB_FORMAT),
+            counter("c_files", at(4, 5, 2, 3), "heft", "gkg_files_ok", "GKG files downloaded, MD5-checked and scanned",
+                    "Of 403,694 listed: 128 missing on the server, 1 fails its MD5 check.", COUNT_FORMAT),
+            counter("c_rec", at(0, 8, 2, 3), "heft", "gkg_records", "GDELT GKG records scanned",
+                    "Records in the scanned GKG files (fact_gkg_file).", COUNT_FORMAT),
+            counter("c_news", at(2, 8, 2, 3), "heft", "news_matches", "Park news matches, all dates",
+                    "One row per GKG record, URL and park (fact_news_match).", COUNT_FORMAT),
+            counter("c_res", at(4, 8, 2, 3), "heft", "reservations", "RIDB reservations with a stay start date",
+                    "Counted in SQL; gross: the RIDB files have no cancellation status.", COUNT_FORMAT),
+            table("tb_tables", at(0, 11, 6, 10), "star_tables",
                   [("sort_order", "#", "int"), ("star", "Star", "text"), ("table_name", "Table", "text"),
                    ("grain", "One row per", "text"), ("row_count", "Rows", "count")],
                   "The 13 star tables and their rows",
                   "Monthly star (09_star_schema) and detail star (10_detail_star), counted on the warehouse. "
                   "fact_reservation is row level and stays in the workspace."),
-            table("tb_ladder", at(0, 12, 6, 4), "grain_ladder",
+            table("tb_ladder", at(0, 21, 6, 4), "grain_ladder",
                   [("measure", "Measure", "text"), ("transaction_all_dates", "Transaction, all dates", "count"),
                    ("transaction_2015_2025", "Transaction, 2015-2025", "count"),
                    ("day_level_2015_2025", "Day level, 2015-2025", "count"),
@@ -396,61 +600,15 @@ def pages() -> list:
                   "the 132 months 2015-01 to 2025-12. Day level: fact_park_day (GKG records: files summed by UTC "
                   "day). Month level: the monthly facts of 09_star_schema.",
                   hidden=[("sort_order", "#", "int")]),
-            line("l_nights", at(0, 16, 6, 6), "site_nights_daily",
+            line("l_nights", at(0, 25, 6, 6), "site_nights_daily",
                  ("daily(calendar_date)", 'DATE_TRUNC("DAY", `calendar_date`)'), "Night",
                  "camping_site_nights", "Camping site-nights", "Camping site-nights per night, FY2021-FY2025",
-                 "FY2021-FY2025: all five parks have camping. " + SITE_NIGHTS + " " + GROSS + " YELL's peak "
-                 "(2022-06-17) falls in the June 2022 flood closure: gross counts keep the bookings that the "
-                 "closure cancelled."),
-        ]),
-        ("p2_signal", "2 Reservations as a signal", [
-            park_filter("f_park", at(0, 0, 2, 1), filtered, "Park"),
-            line("l_visits", at(0, 1, 6, 5), "park_month",
-                 ("monthly(month_start)", 'DATE_TRUNC("MONTH", `month_start`)'), "Month",
-                 "visitors", "Recreation visits", "NPS recreation visits per month",
-                 "NPS recreation visits, calendar months."),
-            scatter("s_q02", at(0, 6, 3, 6), "q02_otb_lead_times",
-                    "days_before_day1", "Days before day 1 of the stay month",
-                    "corr_vs_usual_month", "r against the usual calendar month",
-                    "Bookings on the books vs deseasonalized visits: r by days before day 1",
-                    "r between the camping reservations on the books N days before day 1 of a month and that "
-                    "month's visits, both taken against the park's usual value for the calendar month. "
-                    + IN_SAMPLE + " " + SMALL_R + " " + FLOOD + " " + NOT_CAUSES),
-            stacked_bar("b_hour", at(3, 6, 3, 6), "hour_of_day_pt", "hour_label",
-                        "Pacific hour of the order (07 = 07:00-07:59)", HOURS, "reservations",
-                        "Timed camping reservations", "Timed camping reservations by Pacific hour of the order",
-                        ORDER_TIMES + " " + GROSS + " " + CONCENTRATION),
-            table("tb_q03", at(0, 12, 6, 5), "q03_release_rush",
-                  [("park_code", "Park", "text"),
-                   ("timed_camping_reservations", "Timed camping reservations", "count"),
-                   ("busiest_hour_pct", "% in the busiest hour (07 PT, any day)", "pct"),
-                   ("busiest_cell_day_of_month", "Busiest hour of the month: day (07 PT)", "int"),
-                   ("busiest_cell_pct", "% in that hour", "pct"),
-                   ("busiest_cell_first_15min_pct", "% in its first 15 minutes", "pct"),
-                   ("second_cell_pct", "% in the second-busiest hour of the month", "pct"),
-                   ("median_lead_days_busiest_hour", "Median days ahead, 07:00 PT hour (any day)", "days"),
-                   ("median_lead_days_other_hours", "Median days ahead, other hours", "days")],
-                  "The release rush (Q03, Pacific time)",
-                  "Shares of each park's timed camping reservations. The busiest hour of the day is 07 PT in all "
-                  "five parks. " + ORDER_TIMES + " " + GROSS + " " + CONCENTRATION,
-                  hidden=[("busiest_hour_pt", "busiest_hour_pt", "int"),
-                          ("busiest_cell_hour_pt", "busiest_cell_hour_pt", "int")]),
-        ]),
-        ("p3_conclusion", "3 Conclusion", [
-            table("tb_q07", at(0, 0, 6, 5), "q07_signal_comparison",
-                  [("park_code", "Park", "text"), ("months", "Months", "int"),
-                   ("corr_bookings_day1", "r bookings at day 1", "r"),
-                   ("corr_news_prev_month", "r news last month", "r"),
-                   ("corr_search_prev_month", "r search last month", "r"),
-                   ("corr_site_nights_same_month", "r site-nights same month (known after)", "r"),
-                   ("corr_news_same_month", "r news same month (known after)", "r"),
-                   ("r2_bookings", "R² bookings", "r"), ("r2_added_by_news", "R² added by news", "r")],
-                  "Which signal moves with deseasonalized visits (Q07)",
-                  IN_SAMPLE + " " + AFTER_MONTH + " " + NEWS_MEASURE + " " + YELL_NEWS),
-            text_box("t_concl", at(0, 5, 6, 7), CONCLUSION_LINES),
+                 "Camping site-nights per park and night.",
+                 events=[("2022-06-17", "YELL's peak, 2022-06-17: June 2022 flood closure")]),
+            text_box("t_nights_notes", at(0, 31, 6, 3), NIGHTS_NOTES),
+            text_box("t_foot4", at(0, 34, 6, 2), FOOTER_LINES),
         ]),
     ]
-
 
 def build(root: Path = ROOT) -> dict:
     """The dashboard as a dict: datasets (each its source text) and pages."""
@@ -487,9 +645,10 @@ def validate(dashboard: dict, root: Path = ROOT) -> list:
          and on no other widget
       S3 every widget query reads a dataset of the file
       S4 a text box has no spec and no query; every other widget has a spec whose (widgetType, version) is in SHAPES,
-         at least one query, and (widgetType, version, disaggregated) of SHAPES in each query; every backticked
-         column of a field is an output column of its dataset; every field an encoding names is a field of its own
-         query; every hidden table column is a column of its dataset
+         at least one query, and (widgetType, version, disaggregated) of SHAPES in each query; no field name
+         repeats within a query; every backticked column of a field is an output column of its dataset; every field
+         an encoding names is a field of its own query; every hidden table column is a column of its dataset;
+         annotations only on line charts, each a labelled vertical line at a DATETIME day
       F1 one filter widget, bound to exactly the datasets marked park_filter, with the generated query names
       S7 no e-mail address, number of 13 or more digits, hex string of 16 or more characters other than the
          generated MD5 names, workspace path or host, or warehouse_id key"""
@@ -579,7 +738,11 @@ def validate(dashboard: dict, root: Path = ROOT) -> list:
                 add(f"S4: widget {w['name']} has no query")
             by_query = {}
             for q in w.get("queries", []):
-                by_query[q["name"]] = {f["name"] for f in q["query"]["fields"]}
+                field_names = [f["name"] for f in q["query"]["fields"]]
+                by_query[q["name"]] = set(field_names)
+                repeated = sorted({n for n in field_names if field_names.count(n) > 1})
+                if repeated:
+                    add(f"S4: widget {w['name']} has the field names {repeated} more than once in query {q['name']}")
                 shape = (spec.get("widgetType"), spec.get("version"), q["query"].get("disaggregated"))
                 if shape not in SHAPES:
                     add(f"S4: widget {w['name']} has (widgetType, version, disaggregated) {shape}, not one of SHAPES")
@@ -600,6 +763,14 @@ def validate(dashboard: dict, root: Path = ROOT) -> list:
                         add(f"S4: widget {w['name']} encodes {key} from {query}, not one of its queries")
                     elif e["fieldName"] not in by_query[query]:
                         add(f"S4: widget {w['name']} encodes {e['fieldName']} ({key}), not a field of {query}")
+            for a in spec.get("annotations", []):
+                enc = a.get("encodings", {}) if isinstance(a, dict) else {}
+                x, label = enc.get("x", {}), enc.get("label", {}).get("value")
+                if (spec.get("widgetType") != "line" or a.get("type") != "vertical-line"
+                        or x.get("dataType") != "DATETIME" or not DATE_VALUE.fullmatch(str(x.get("dataValue")))
+                        or not (isinstance(label, str) and label)):
+                    add(f"S4: widget {w['name']} has an annotation that is not a labelled vertical line at a day "
+                        f"on a line chart")
             for col in spec.get("invisibleColumns", []) if w.get("queries") else []:
                 dataset = w["queries"][0]["query"]["datasetName"]
                 if col["name"] not in BY_NAME.get(dataset, Dataset("", "", (), (0, 0), False)).columns:

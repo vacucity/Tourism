@@ -464,15 +464,43 @@
         "GROUP BY p.park_code\n",
         "ORDER BY p.park_code"
       ]
+    },
+    {
+      "displayName": "forecast_tests",
+      "name": "forecast_tests",
+      "queryLines": [
+        "-- Dashboard dataset forecast_tests: the held-out results of the two run-once forecast tests (10 rows)\n",
+        "-- One row per park and signal, from the primary rows of a2_forecast_summary (06_forecast_test, test A2: camping\n",
+        "-- reservations on the books at day 1) and news_forecast_summary (08_news_test: news coverage of the month before).\n",
+        "-- MAPE over the 21 held-out months, 2024-01 to 2025-09, rounded to 2 decimals as the pass rules compare it;\n",
+        "-- mape_reduction is B minus R of the rounded values. res_lowered and news_lowered are 1 where R is lower.\n",
+        "WITH t AS (\n",
+        "  SELECT 'bookings' AS signal, park_code, n_months, error_b, error_r, r_lower, months_r_lower\n",
+        "  FROM workspace.nps_tourism.a2_forecast_summary\n",
+        "  WHERE `check` = 'primary'\n",
+        "  UNION ALL\n",
+        "  SELECT 'news' AS signal, park_code, n_months, error_b, error_r, r_lower, months_r_lower\n",
+        "  FROM workspace.nps_tourism.news_forecast_summary\n",
+        "  WHERE `check` = 'primary'\n",
+        ")\n",
+        "SELECT park_code, signal, concat(park_code, ' ', signal) AS bar_label, n_months AS held_out_months,\n",
+        "       ROUND(error_b, 2) AS mape_b, ROUND(error_r, 2) AS mape_r,\n",
+        "       ROUND(ROUND(error_b, 2) - ROUND(error_r, 2), 2) AS mape_reduction,\n",
+        "       CASE WHEN signal = 'bookings' AND r_lower THEN 1 ELSE 0 END AS res_lowered,\n",
+        "       CASE WHEN signal = 'news' AND r_lower THEN 1 ELSE 0 END AS news_lowered,\n",
+        "       months_r_lower\n",
+        "FROM t\n",
+        "ORDER BY signal, park_code"
+      ]
     }
   ],
   "pages": [
     {
-      "displayName": "1 Data and grain",
+      "displayName": "1 Answer",
       "layout": [
         {
           "position": {
-            "height": 3,
+            "height": 4,
             "width": 6,
             "x": 0,
             "y": 0
@@ -484,7 +512,7 @@
                 "\n",
                 "Do reservation activity and news coverage help explain or anticipate monthly visits to Yellowstone (YELL), Yosemite (YOSE), Grand Canyon (GRCA), Zion (ZION) and Great Smoky Mountains (GRSM)? 5 parks x 132 months (2015-01 to 2025-12) = 660 park-months, from a star schema in Databricks.\n",
                 "\n",
-                "Data sources: news data from the GDELT Project (https://www.gdeltproject.org/). Reservation data from the Recreation Information Database (RIDB), Recreation.gov. Search interest from Google Trends (https://www.google.com/trends).\n"
+                "**Answer.** Held out over 21 months (2024-01 to 2025-09), camping reservations on the books at day 1 lowered the forecast error in 3 of 5 parks, the minimum the proposal set; news coverage of the month before lowered it in 2 of 5, a descriptive result.\n"
               ]
             },
             "name": "t_title"
@@ -492,20 +520,1257 @@
         },
         {
           "position": {
-            "height": 2,
-            "width": 2,
+            "height": 3,
+            "width": 3,
             "x": 0,
-            "y": 3
+            "y": 4
           },
           "widget": {
-            "name": "c_res",
+            "name": "c_heldout_res",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "heft",
+                  "datasetName": "forecast_tests",
                   "disaggregated": false,
                   "fields": [
+                    {
+                      "expression": "SUM(`res_lowered`)",
+                      "name": "sum(res_lowered)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "displayName": "Parks of 5 where reservations lowered the held-out error (3 needed)",
+                  "fieldName": "sum(res_lowered)",
+                  "format": {
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "places": 0,
+                      "type": "max"
+                    },
+                    "type": "number-plain"
+                  }
+                }
+              },
+              "frame": {
+                "description": "Test A2, 21 held-out months, 2024-01 to 2025-09.",
+                "showDescription": true,
+                "showTitle": true,
+                "title": "Parks of 5 where reservations lowered the held-out error (3 needed)"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 3,
+            "width": 3,
+            "x": 3,
+            "y": 4
+          },
+          "widget": {
+            "name": "c_heldout_news",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "forecast_tests",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "SUM(`news_lowered`)",
+                      "name": "sum(news_lowered)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "displayName": "Parks of 5 where last month's news lowered the held-out error (3 needed)",
+                  "fieldName": "sum(news_lowered)",
+                  "format": {
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "places": 0,
+                      "type": "max"
+                    },
+                    "type": "number-plain"
+                  }
+                }
+              },
+              "frame": {
+                "description": "News test, the same months; descriptive.",
+                "showDescription": true,
+                "showTitle": true,
+                "title": "Parks of 5 where last month's news lowered the held-out error (3 needed)"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 8,
+            "width": 4,
+            "x": 0,
+            "y": 7
+          },
+          "widget": {
+            "name": "b_heldout",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "forecast_tests",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "`signal`",
+                      "name": "signal"
+                    },
+                    {
+                      "expression": "`bar_label`",
+                      "name": "bar_label"
+                    },
+                    {
+                      "expression": "SUM(`mape_reduction`)",
+                      "name": "sum(mape_reduction)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "color": {
+                  "displayName": "Signal",
+                  "fieldName": "signal",
+                  "scale": {
+                    "mappings": [
+                      {
+                        "color": "#8BCAE7",
+                        "value": "bookings"
+                      },
+                      {
+                        "color": "#919191",
+                        "value": "news"
+                      }
+                    ],
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": true
+                },
+                "x": {
+                  "axis": {
+                    "title": "Park and signal"
+                  },
+                  "displayName": "Park and signal",
+                  "fieldName": "bar_label",
+                  "scale": {
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "ZION bookings",
+                        "ZION news",
+                        "GRCA bookings",
+                        "GRCA news",
+                        "YOSE bookings",
+                        "YOSE news",
+                        "GRSM bookings",
+                        "GRSM news",
+                        "YELL bookings",
+                        "YELL news"
+                      ]
+                    },
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "axis": {
+                    "title": "MAPE points saved (B minus R)"
+                  },
+                  "displayName": "MAPE points saved (B minus R)",
+                  "fieldName": "sum(mape_reduction)",
+                  "format": {
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "places": 2,
+                      "type": "max"
+                    },
+                    "type": "number-plain"
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "description": "Bookings: test A2. News: the news test.",
+                "showDescription": true,
+                "showTitle": true,
+                "title": "Held out, 2024-01 to 2025-09: forecast error saved by each signal (MAPE points; above 0 = lower error)"
+              },
+              "mark": {
+                "layout": "stack"
+              },
+              "version": 3,
+              "widgetType": "bar"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 8,
+            "width": 2,
+            "x": 4,
+            "y": 7
+          },
+          "widget": {
+            "multilineTextboxSpec": {
+              "lines": [
+                "### How to read\n",
+                "\n",
+                "- Each bar is B's MAPE minus R's over the 21 held-out months, both rounded to 2 decimals as the pass rules compare them. Above 0, the signal lowered the error.\n",
+                "- B is the seasonal baseline. R multiplies B by exp(delta x d): d is the signal minus its usual level for the calendar month, and delta is fitted once on the training months.\n",
+                "- Both tests were pre-registered and ran once. The news result is descriptive (2 of 5 parks, 3 needed) and is marked below the 0.90 precision bar.\n",
+                "- YELL's reservation effect is fitted on its 22 complete training months, 2022-03 to 2023-12; 5 of them are the flood months 2022-06 to 2022-10.\n"
+              ]
+            },
+            "name": "t_heldout_read"
+          }
+        },
+        {
+          "position": {
+            "height": 8,
+            "width": 6,
+            "x": 0,
+            "y": 15
+          },
+          "widget": {
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Conclusion\n",
+                "\n",
+                "- **Anticipate.** Held out (21 months, 2024-01 to 2025-09, test A2), bookings lowered the forecast error (MAPE) in GRCA (16.39 to 15.89), YOSE (8.19 to 8.06) and ZION (12.40 to 10.12): 3 of 5 parks, the minimum the proposal set. They raised it in GRSM (12.39 to 13.09) and YELL (16.97 to 21.93). YOSE's margin (0.13) can be reversed by one left-out month, and GRCA's comes from 2025-07 to 2025-09. Of GRCA, YOSE and ZION, only ZION has a reservation effect (fitted on the training months) more than twice its standard error.\n",
+                "- **Explain.** In-sample, camping bookings on the books at day 1 move with deseasonalized visits in ZION (r = 0.489) and GRSM (0.480), weakly in GRCA (0.226); YOSE (0.150) and YELL (0.066) are below the size that can be told from 0.\n",
+                "- **News.** Last month's news adds 0.000 to 0.015 of R², except in YELL (0.179), where it comes from a negative correlation (-0.417) over 43 months that include the June 2022 flood; without the five flood months news adds 0.010. The news forecast test is descriptive (2 of 5 parks, 3 needed), and the URL rule is below the 0.90 precision bar.\n",
+                "- **Release rush.** 29.60% of Yosemite's timed camping reservations (FY2018-FY2025) were made in one hour of the month: the 15th, 07:00-07:59 Pacific.\n",
+                "- **Caveats.** These are correlations, not causes. Reservation counts are gross. Fiscal years run October to September.\n"
+              ]
+            },
+            "name": "t_concl"
+          }
+        },
+        {
+          "position": {
+            "height": 2,
+            "width": 6,
+            "x": 0,
+            "y": 23
+          },
+          "widget": {
+            "multilineTextboxSpec": {
+              "lines": [
+                "Data sources: news data from the GDELT Project (https://www.gdeltproject.org/). Reservation data from the Recreation Information Database (RIDB), Recreation.gov. Search interest from Google Trends (https://www.google.com/trends).\n"
+              ]
+            },
+            "name": "t_foot1"
+          }
+        }
+      ],
+      "name": "p1_answer",
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "displayName": "2 In-sample: bookings, news and visits",
+      "layout": [
+        {
+          "position": {
+            "height": 2,
+            "width": 6,
+            "x": 0,
+            "y": 0
+          },
+          "widget": {
+            "multilineTextboxSpec": {
+              "lines": [
+                "## In-sample: bookings, news and visits\n",
+                "\n",
+                "Correlations with visits once seasonality is removed, over the complete months without the 2020-03..2020-12 closure window that A2 left out: 110 months per park, 43 for YELL (2022-03..2025-09). This is in-sample and descriptive; A2 is the held-out test. These are correlations, not causes.\n"
+              ]
+            },
+            "name": "t_p2"
+          }
+        },
+        {
+          "position": {
+            "height": 6,
+            "width": 6,
+            "x": 0,
+            "y": 2
+          },
+          "widget": {
+            "name": "l_visits",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "park_month",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "`park_code`",
+                      "name": "park_code"
+                    },
+                    {
+                      "expression": "DATE_TRUNC(\"MONTH\", `month_start`)",
+                      "name": "monthly(month_start)"
+                    },
+                    {
+                      "expression": "SUM(`visitors`)",
+                      "name": "sum(visitors)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "annotations": [
+                {
+                  "encodings": {
+                    "color": {
+                      "value": "#919191"
+                    },
+                    "label": {
+                      "value": "2020-03 to 2020-12: closure window, left out of A2"
+                    },
+                    "x": {
+                      "dataType": "DATETIME",
+                      "dataValue": "2020-03-01T00:00:00.000"
+                    }
+                  },
+                  "type": "vertical-line"
+                },
+                {
+                  "encodings": {
+                    "color": {
+                      "value": "#919191"
+                    },
+                    "label": {
+                      "value": "2024-01: A2's held-out months start"
+                    },
+                    "x": {
+                      "dataType": "DATETIME",
+                      "dataValue": "2024-01-01T00:00:00.000"
+                    }
+                  },
+                  "type": "vertical-line"
+                }
+              ],
+              "encodings": {
+                "color": {
+                  "displayName": "Park",
+                  "fieldName": "park_code",
+                  "scale": {
+                    "mappings": [
+                      {
+                        "color": "#077A9D",
+                        "value": "GRCA"
+                      },
+                      {
+                        "color": "#00A972",
+                        "value": "GRSM"
+                      },
+                      {
+                        "color": "#FFAB00",
+                        "value": "YELL"
+                      },
+                      {
+                        "color": "#FF3621",
+                        "value": "YOSE"
+                      },
+                      {
+                        "color": "#AB4057",
+                        "value": "ZION"
+                      }
+                    ],
+                    "type": "categorical"
+                  }
+                },
+                "x": {
+                  "displayName": "Month",
+                  "fieldName": "monthly(month_start)",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "displayName": "Recreation visits",
+                  "fieldName": "sum(visitors)",
+                  "format": {
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "places": 2,
+                      "type": "max"
+                    },
+                    "type": "number-plain"
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "description": "NPS recreation visits, calendar months.",
+                "showDescription": true,
+                "showTitle": true,
+                "title": "NPS recreation visits per month, 2015-2025"
+              },
+              "version": 3,
+              "widgetType": "line"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 7,
+            "width": 4,
+            "x": 0,
+            "y": 8
+          },
+          "widget": {
+            "name": "s_q02",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "q02_otb_lead_times",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "expression": "`park_code`",
+                      "name": "park_code"
+                    },
+                    {
+                      "expression": "`days_before_day1`",
+                      "name": "days_before_day1"
+                    },
+                    {
+                      "expression": "`corr_vs_usual_month`",
+                      "name": "corr_vs_usual_month"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "color": {
+                  "displayName": "Park",
+                  "fieldName": "park_code",
+                  "scale": {
+                    "mappings": [
+                      {
+                        "color": "#077A9D",
+                        "value": "GRCA"
+                      },
+                      {
+                        "color": "#00A972",
+                        "value": "GRSM"
+                      },
+                      {
+                        "color": "#FFAB00",
+                        "value": "YELL"
+                      },
+                      {
+                        "color": "#FF3621",
+                        "value": "YOSE"
+                      },
+                      {
+                        "color": "#AB4057",
+                        "value": "ZION"
+                      }
+                    ],
+                    "type": "categorical"
+                  }
+                },
+                "x": {
+                  "axis": {
+                    "title": "Days before day 1 of the stay month"
+                  },
+                  "displayName": "days_before_day1",
+                  "fieldName": "days_before_day1",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "axis": {
+                    "title": "r, deseasonalized"
+                  },
+                  "displayName": "corr_vs_usual_month",
+                  "fieldName": "corr_vs_usual_month",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "description": "Q02: bookings on the books vs visits, by days before day 1.",
+                "showDescription": true,
+                "showTitle": true,
+                "title": "In-sample: ZION and GRSM bookings move with deseasonalized visits at all six cut-offs, day 1 to 150 days before (r 0.285 to 0.510)"
+              },
+              "version": 3,
+              "widgetType": "scatter"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 7,
+            "width": 2,
+            "x": 4,
+            "y": 8
+          },
+          "widget": {
+            "multilineTextboxSpec": {
+              "lines": [
+                "### How to read\n",
+                "\n",
+                "- Each point is one park at one cut-off: r between the camping reservations on the books N days before day 1 of a month and that month's visits, both taken against the park's usual value for the calendar month.\n",
+                "- For 110 independent months, |r| below about 0.19 cannot be told from 0 (about 0.30 for 43).\n",
+                "- YELL's 43 months include the June 2022 flood closure, and gross counts keep the bookings that the closure cancelled; its correlations from 30 days on are negative.\n"
+              ]
+            },
+            "name": "t_q02_read"
+          }
+        },
+        {
+          "position": {
+            "height": 6,
+            "width": 3,
+            "x": 0,
+            "y": 15
+          },
+          "widget": {
+            "name": "b_r_book",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "q07_signal_comparison",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "`park_code`",
+                      "name": "park_code"
+                    },
+                    {
+                      "expression": "SUM(`corr_bookings_day1`)",
+                      "name": "sum(corr_bookings_day1)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "color": {
+                  "displayName": "Park",
+                  "fieldName": "park_code",
+                  "scale": {
+                    "mappings": [
+                      {
+                        "color": "#077A9D",
+                        "value": "GRCA"
+                      },
+                      {
+                        "color": "#00A972",
+                        "value": "GRSM"
+                      },
+                      {
+                        "color": "#FFAB00",
+                        "value": "YELL"
+                      },
+                      {
+                        "color": "#FF3621",
+                        "value": "YOSE"
+                      },
+                      {
+                        "color": "#AB4057",
+                        "value": "ZION"
+                      }
+                    ],
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": true
+                },
+                "x": {
+                  "axis": {
+                    "title": "Park"
+                  },
+                  "displayName": "Park",
+                  "fieldName": "park_code",
+                  "scale": {
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "ZION",
+                        "GRCA",
+                        "YOSE",
+                        "GRSM",
+                        "YELL"
+                      ]
+                    },
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "axis": {
+                    "title": "r"
+                  },
+                  "displayName": "r",
+                  "fieldName": "sum(corr_bookings_day1)",
+                  "format": {
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "places": 3,
+                      "type": "max"
+                    },
+                    "type": "number-plain"
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "description": "For 110 independent months, |r| below about 0.19 cannot be told from 0 (about 0.30 for 43).",
+                "showDescription": true,
+                "showTitle": true,
+                "title": "r: camping bookings on the books at day 1 vs deseasonalized visits (Q07)"
+              },
+              "mark": {
+                "layout": "stack"
+              },
+              "version": 3,
+              "widgetType": "bar"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 6,
+            "width": 3,
+            "x": 3,
+            "y": 15
+          },
+          "widget": {
+            "name": "b_r_news",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "q07_signal_comparison",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "`park_code`",
+                      "name": "park_code"
+                    },
+                    {
+                      "expression": "SUM(`corr_news_prev_month`)",
+                      "name": "sum(corr_news_prev_month)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "color": {
+                  "displayName": "Park",
+                  "fieldName": "park_code",
+                  "scale": {
+                    "mappings": [
+                      {
+                        "color": "#077A9D",
+                        "value": "GRCA"
+                      },
+                      {
+                        "color": "#00A972",
+                        "value": "GRSM"
+                      },
+                      {
+                        "color": "#FFAB00",
+                        "value": "YELL"
+                      },
+                      {
+                        "color": "#FF3621",
+                        "value": "YOSE"
+                      },
+                      {
+                        "color": "#AB4057",
+                        "value": "ZION"
+                      }
+                    ],
+                    "type": "categorical"
+                  }
+                },
+                "label": {
+                  "show": true
+                },
+                "x": {
+                  "axis": {
+                    "title": "Park"
+                  },
+                  "displayName": "Park",
+                  "fieldName": "park_code",
+                  "scale": {
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "ZION",
+                        "GRCA",
+                        "YOSE",
+                        "GRSM",
+                        "YELL"
+                      ]
+                    },
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "axis": {
+                    "title": "r"
+                  },
+                  "displayName": "r",
+                  "fieldName": "sum(corr_news_prev_month)",
+                  "format": {
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "places": 3,
+                      "type": "max"
+                    },
+                    "type": "number-plain"
+                  },
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "frame": {
+                "description": "URL-rule news; YELL's 43 months include the June 2022 flood.",
+                "showDescription": true,
+                "showTitle": true,
+                "title": "r: last month's news vs deseasonalized visits (Q07)"
+              },
+              "mark": {
+                "layout": "stack"
+              },
+              "version": 3,
+              "widgetType": "bar"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 6,
+            "width": 6,
+            "x": 0,
+            "y": 21
+          },
+          "widget": {
+            "name": "tb_q07",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "q07_signal_comparison",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "expression": "`park_code`",
+                      "name": "park_code"
+                    },
+                    {
+                      "expression": "`months`",
+                      "name": "months"
+                    },
+                    {
+                      "expression": "`corr_bookings_day1`",
+                      "name": "corr_bookings_day1"
+                    },
+                    {
+                      "expression": "`corr_news_prev_month`",
+                      "name": "corr_news_prev_month"
+                    },
+                    {
+                      "expression": "`corr_search_prev_month`",
+                      "name": "corr_search_prev_month"
+                    },
+                    {
+                      "expression": "`corr_site_nights_same_month`",
+                      "name": "corr_site_nights_same_month"
+                    },
+                    {
+                      "expression": "`corr_news_same_month`",
+                      "name": "corr_news_same_month"
+                    },
+                    {
+                      "expression": "`r2_bookings`",
+                      "name": "r2_bookings"
+                    },
+                    {
+                      "expression": "`r2_added_by_news`",
+                      "name": "r2_added_by_news"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "encodings": {
+                "columns": [
+                  {
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "string",
+                    "displayName": "park_code",
+                    "fieldName": "park_code",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "order": 100000,
+                    "preserveWhitespace": false,
+                    "title": "Park",
+                    "type": "string",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "number",
+                    "displayName": "months",
+                    "fieldName": "months",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "numberFormat": "0",
+                    "order": 100001,
+                    "preserveWhitespace": false,
+                    "title": "Months",
+                    "type": "integer",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "number",
+                    "displayName": "corr_bookings_day1",
+                    "fieldName": "corr_bookings_day1",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "numberFormat": "0.000",
+                    "order": 100002,
+                    "preserveWhitespace": false,
+                    "title": "r bookings day 1",
+                    "type": "float",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "number",
+                    "displayName": "corr_news_prev_month",
+                    "fieldName": "corr_news_prev_month",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "numberFormat": "0.000",
+                    "order": 100003,
+                    "preserveWhitespace": false,
+                    "title": "r news last month",
+                    "type": "float",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "number",
+                    "displayName": "corr_search_prev_month",
+                    "fieldName": "corr_search_prev_month",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "numberFormat": "0.000",
+                    "order": 100004,
+                    "preserveWhitespace": false,
+                    "title": "r search last month",
+                    "type": "float",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "number",
+                    "displayName": "corr_site_nights_same_month",
+                    "fieldName": "corr_site_nights_same_month",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "numberFormat": "0.000",
+                    "order": 100005,
+                    "preserveWhitespace": false,
+                    "title": "r site-nights same month",
+                    "type": "float",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "number",
+                    "displayName": "corr_news_same_month",
+                    "fieldName": "corr_news_same_month",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "numberFormat": "0.000",
+                    "order": 100006,
+                    "preserveWhitespace": false,
+                    "title": "r news same month",
+                    "type": "float",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "number",
+                    "displayName": "r2_bookings",
+                    "fieldName": "r2_bookings",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "numberFormat": "0.000",
+                    "order": 100007,
+                    "preserveWhitespace": false,
+                    "title": "R² bookings",
+                    "type": "float",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "number",
+                    "displayName": "r2_added_by_news",
+                    "fieldName": "r2_added_by_news",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "numberFormat": "0.000",
+                    "order": 100008,
+                    "preserveWhitespace": false,
+                    "title": "R² added by news",
+                    "type": "float",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  }
+                ]
+              },
+              "frame": {
+                "description": "R² bookings: the share of the deseasonalized month-to-month variation in visits that day-1 bookings explain; R² added by news: what last month's news adds beyond bookings.",
+                "showDescription": true,
+                "showTitle": true,
+                "title": "In-sample: day-1 bookings move with deseasonalized visits in ZION and GRSM; last month's news correlates at -0.42 to -0.03 in all five parks (Q07)"
+              },
+              "invisibleColumns": [],
+              "itemsPerPage": 25,
+              "paginationSize": "default",
+              "version": 1,
+              "widgetType": "table",
+              "withRowNumber": false
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 4,
+            "width": 6,
+            "x": 0,
+            "y": 27
+          },
+          "widget": {
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Notes on Q07\n",
+                "\n",
+                "- search_index is scaled within each park, so it is compared within a park only. Site-nights and same-month news are known only after the month and are there for contrast.\n",
+                "- News here is the URL-rule count, which is below the precision bar (Q06); a noisy measure pulls correlations toward 0.\n",
+                "- In YELL, last month's news adds 0.179 of R² through a negative correlation (-0.417) over 43 months that include the June 2022 flood; without the five flood months news adds 0.010 (check_queries.py extras).\n"
+              ]
+            },
+            "name": "t_q07_notes"
+          }
+        },
+        {
+          "position": {
+            "height": 2,
+            "width": 6,
+            "x": 0,
+            "y": 31
+          },
+          "widget": {
+            "multilineTextboxSpec": {
+              "lines": [
+                "Data sources: news data from the GDELT Project (https://www.gdeltproject.org/). Reservation data from the Recreation Information Database (RIDB), Recreation.gov. Search interest from Google Trends (https://www.google.com/trends).\n"
+              ]
+            },
+            "name": "t_foot2"
+          }
+        }
+      ],
+      "name": "p2_in_sample",
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "displayName": "3 The 07:00 release rush",
+      "layout": [
+        {
+          "position": {
+            "height": 2,
+            "width": 4,
+            "x": 0,
+            "y": 0
+          },
+          "widget": {
+            "multilineTextboxSpec": {
+              "lines": [
+                "## The 07:00 release rush\n",
+                "\n",
+                "When in the day were timed camping reservations made, in Pacific time? Pick parks in the filter to see them alone.\n"
+              ]
+            },
+            "name": "t_p3"
+          }
+        },
+        {
+          "position": {
+            "height": 2,
+            "width": 2,
+            "x": 4,
+            "y": 0
+          },
+          "widget": {
+            "name": "f_park",
+            "queries": [
+              {
+                "name": "dashboards/7e65a76986930a2c3769fc42398f9c16/datasets/092fc9a040615a035695cb1d4f4ffc7f_park_code",
+                "query": {
+                  "datasetName": "hour_of_day_pt",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "`park_code`",
+                      "name": "park_code"
+                    },
+                    {
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)",
+                      "name": "park_code_associativity"
+                    }
+                  ]
+                }
+              },
+              {
+                "name": "dashboards/7e65a76986930a2c3769fc42398f9c16/datasets/5b451d840992d7e4a91f0fe099d4d5bf_park_code",
+                "query": {
+                  "datasetName": "q03_release_rush",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "`park_code`",
+                      "name": "park_code"
+                    },
+                    {
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)",
+                      "name": "park_code_associativity"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "fields": [
+                  {
+                    "displayName": "park_code",
+                    "fieldName": "park_code",
+                    "queryName": "dashboards/7e65a76986930a2c3769fc42398f9c16/datasets/092fc9a040615a035695cb1d4f4ffc7f_park_code"
+                  },
+                  {
+                    "displayName": "park_code",
+                    "fieldName": "park_code",
+                    "queryName": "dashboards/7e65a76986930a2c3769fc42398f9c16/datasets/5b451d840992d7e4a91f0fe099d4d5bf_park_code"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Park"
+              },
+              "version": 2,
+              "widgetType": "filter-multi-select"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 8,
+            "width": 4,
+            "x": 0,
+            "y": 2
+          },
+          "widget": {
+            "name": "b_hour",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "hour_of_day_pt",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "`park_code`",
+                      "name": "park_code"
+                    },
+                    {
+                      "expression": "`hour_label`",
+                      "name": "hour_label"
+                    },
                     {
                       "expression": "SUM(`reservations`)",
                       "name": "sum(reservations)"
@@ -516,39 +1781,561 @@
             ],
             "spec": {
               "encodings": {
-                "value": {
-                  "displayName": "RIDB reservations with a stay start date (count only; gross)",
+                "color": {
+                  "displayName": "Park",
+                  "fieldName": "park_code",
+                  "scale": {
+                    "mappings": [
+                      {
+                        "color": "#077A9D",
+                        "value": "GRCA"
+                      },
+                      {
+                        "color": "#00A972",
+                        "value": "GRSM"
+                      },
+                      {
+                        "color": "#FFAB00",
+                        "value": "YELL"
+                      },
+                      {
+                        "color": "#FF3621",
+                        "value": "YOSE"
+                      },
+                      {
+                        "color": "#AB4057",
+                        "value": "ZION"
+                      }
+                    ],
+                    "type": "categorical"
+                  }
+                },
+                "x": {
+                  "axis": {
+                    "title": "Pacific hour of the order (07 = 07:00-07:59)"
+                  },
+                  "displayName": "Pacific hour of the order (07 = 07:00-07:59)",
+                  "fieldName": "hour_label",
+                  "scale": {
+                    "sort": {
+                      "by": "custom-order",
+                      "orderedValues": [
+                        "00",
+                        "01",
+                        "02",
+                        "03",
+                        "04",
+                        "05",
+                        "06",
+                        "07",
+                        "08",
+                        "09",
+                        "10",
+                        "11",
+                        "12",
+                        "13",
+                        "14",
+                        "15",
+                        "16",
+                        "17",
+                        "18",
+                        "19",
+                        "20",
+                        "21",
+                        "22",
+                        "23"
+                      ]
+                    },
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "axis": {
+                    "title": "Timed camping reservations"
+                  },
+                  "displayName": "Timed camping reservations",
                   "fieldName": "sum(reservations)",
                   "format": {
-                    "abbreviation": "none",
+                    "abbreviation": "compact",
                     "decimalPlaces": {
-                      "places": 0,
+                      "places": 2,
                       "type": "max"
                     },
                     "type": "number-plain"
+                  },
+                  "scale": {
+                    "type": "quantitative"
                   }
                 }
               },
               "frame": {
-                "description": "Counted in SQL: no reservation is listed. Counts of reservations are gross: the RIDB files have no cancellation status.",
+                "description": "Timed camping reservations per Pacific hour of the order, stacked by park.",
                 "showDescription": true,
                 "showTitle": true,
-                "title": "RIDB reservations with a stay start date (count only; gross)"
+                "title": "07:00 Pacific is the busiest hour of the day in all five parks"
               },
-              "version": 2,
-              "widgetType": "counter"
+              "mark": {
+                "layout": "stack"
+              },
+              "version": 3,
+              "widgetType": "bar"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 8,
+            "width": 2,
+            "x": 4,
+            "y": 2
+          },
+          "widget": {
+            "multilineTextboxSpec": {
+              "lines": [
+                "### How to read\n",
+                "\n",
+                "- Order times exist in the FY2018-FY2025 files only, and YELL has camping stays from FY2021 on.\n",
+                "- Counts of reservations are gross: the RIDB files have no cancellation status.\n",
+                "- The data show the concentration, not its cause: release rules are not in the warehouse.\n"
+              ]
+            },
+            "name": "t_hour_read"
+          }
+        },
+        {
+          "position": {
+            "height": 6,
+            "width": 6,
+            "x": 0,
+            "y": 10
+          },
+          "widget": {
+            "name": "tb_q03",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "q03_release_rush",
+                  "disaggregated": true,
+                  "fields": [
+                    {
+                      "expression": "`park_code`",
+                      "name": "park_code"
+                    },
+                    {
+                      "expression": "`timed_camping_reservations`",
+                      "name": "timed_camping_reservations"
+                    },
+                    {
+                      "expression": "`busiest_hour_pct`",
+                      "name": "busiest_hour_pct"
+                    },
+                    {
+                      "expression": "`busiest_cell_day_of_month`",
+                      "name": "busiest_cell_day_of_month"
+                    },
+                    {
+                      "expression": "`busiest_cell_pct`",
+                      "name": "busiest_cell_pct"
+                    },
+                    {
+                      "expression": "`busiest_cell_first_15min_pct`",
+                      "name": "busiest_cell_first_15min_pct"
+                    },
+                    {
+                      "expression": "`second_cell_pct`",
+                      "name": "second_cell_pct"
+                    },
+                    {
+                      "expression": "`median_lead_days_busiest_hour`",
+                      "name": "median_lead_days_busiest_hour"
+                    },
+                    {
+                      "expression": "`median_lead_days_other_hours`",
+                      "name": "median_lead_days_other_hours"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "allowHTMLByDefault": false,
+              "condensed": true,
+              "encodings": {
+                "columns": [
+                  {
+                    "alignContent": "left",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "string",
+                    "displayName": "park_code",
+                    "fieldName": "park_code",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "order": 100000,
+                    "preserveWhitespace": false,
+                    "title": "Park",
+                    "type": "string",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "number",
+                    "displayName": "timed_camping_reservations",
+                    "fieldName": "timed_camping_reservations",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "numberFormat": "0,0",
+                    "order": 100001,
+                    "preserveWhitespace": false,
+                    "title": "Reservations",
+                    "type": "integer",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "number",
+                    "displayName": "busiest_hour_pct",
+                    "fieldName": "busiest_hour_pct",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "numberFormat": "0.00",
+                    "order": 100002,
+                    "preserveWhitespace": false,
+                    "title": "% at 07 PT, any day",
+                    "type": "float",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "number",
+                    "displayName": "busiest_cell_day_of_month",
+                    "fieldName": "busiest_cell_day_of_month",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "numberFormat": "0",
+                    "order": 100003,
+                    "preserveWhitespace": false,
+                    "title": "Busiest day (07 PT)",
+                    "type": "integer",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "number",
+                    "displayName": "busiest_cell_pct",
+                    "fieldName": "busiest_cell_pct",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "numberFormat": "0.00",
+                    "order": 100004,
+                    "preserveWhitespace": false,
+                    "title": "% that hour",
+                    "type": "float",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "number",
+                    "displayName": "busiest_cell_first_15min_pct",
+                    "fieldName": "busiest_cell_first_15min_pct",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "numberFormat": "0.00",
+                    "order": 100005,
+                    "preserveWhitespace": false,
+                    "title": "% first 15 min",
+                    "type": "float",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "number",
+                    "displayName": "second_cell_pct",
+                    "fieldName": "second_cell_pct",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "numberFormat": "0.00",
+                    "order": 100006,
+                    "preserveWhitespace": false,
+                    "title": "% 2nd-busiest hour",
+                    "type": "float",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "number",
+                    "displayName": "median_lead_days_busiest_hour",
+                    "fieldName": "median_lead_days_busiest_hour",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "numberFormat": "0.0",
+                    "order": 100007,
+                    "preserveWhitespace": false,
+                    "title": "Median days ahead, 07 PT",
+                    "type": "float",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  },
+                  {
+                    "alignContent": "right",
+                    "allowHTML": false,
+                    "allowSearch": false,
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "displayAs": "number",
+                    "displayName": "median_lead_days_other_hours",
+                    "fieldName": "median_lead_days_other_hours",
+                    "highlightLinks": false,
+                    "imageHeight": "",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "linkOpenInNewTab": true,
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "numberFormat": "0.0",
+                    "order": 100008,
+                    "preserveWhitespace": false,
+                    "title": "Median days ahead, other",
+                    "type": "float",
+                    "useMonospaceFont": false,
+                    "visible": true
+                  }
+                ]
+              },
+              "frame": {
+                "description": "Shares of each park's timed camping reservations. The busiest hour of the month is 07 PT on the day shown: '% that hour' and '% first 15 min' are its shares, '% 2nd-busiest hour' the share of the second-busiest hour of the month. Days ahead: from the order to the start of the stay, for orders in the 07 PT hour of any day and in the other hours.",
+                "showDescription": true,
+                "showTitle": true,
+                "title": "Yosemite: 29.60% of its timed camping reservations in one hour of the month, the 15th at 07:00-07:59 PT (Q03)"
+              },
+              "invisibleColumns": [
+                {
+                  "alignContent": "right",
+                  "allowHTML": false,
+                  "allowSearch": false,
+                  "booleanValues": [
+                    "false",
+                    "true"
+                  ],
+                  "displayAs": "number",
+                  "highlightLinks": false,
+                  "imageHeight": "",
+                  "imageTitleTemplate": "{{ @ }}",
+                  "imageUrlTemplate": "{{ @ }}",
+                  "imageWidth": "",
+                  "linkOpenInNewTab": true,
+                  "linkTextTemplate": "{{ @ }}",
+                  "linkTitleTemplate": "{{ @ }}",
+                  "linkUrlTemplate": "{{ @ }}",
+                  "name": "busiest_hour_pt",
+                  "numberFormat": "0",
+                  "order": 100000,
+                  "preserveWhitespace": false,
+                  "title": "busiest_hour_pt",
+                  "type": "integer",
+                  "useMonospaceFont": false
+                },
+                {
+                  "alignContent": "right",
+                  "allowHTML": false,
+                  "allowSearch": false,
+                  "booleanValues": [
+                    "false",
+                    "true"
+                  ],
+                  "displayAs": "number",
+                  "highlightLinks": false,
+                  "imageHeight": "",
+                  "imageTitleTemplate": "{{ @ }}",
+                  "imageUrlTemplate": "{{ @ }}",
+                  "imageWidth": "",
+                  "linkOpenInNewTab": true,
+                  "linkTextTemplate": "{{ @ }}",
+                  "linkTitleTemplate": "{{ @ }}",
+                  "linkUrlTemplate": "{{ @ }}",
+                  "name": "busiest_cell_hour_pt",
+                  "numberFormat": "0",
+                  "order": 100001,
+                  "preserveWhitespace": false,
+                  "title": "busiest_cell_hour_pt",
+                  "type": "integer",
+                  "useMonospaceFont": false
+                }
+              ],
+              "itemsPerPage": 25,
+              "paginationSize": "default",
+              "version": 1,
+              "widgetType": "table",
+              "withRowNumber": false
             }
           }
         },
         {
           "position": {
             "height": 2,
-            "width": 2,
-            "x": 2,
-            "y": 3
+            "width": 6,
+            "x": 0,
+            "y": 16
           },
           "widget": {
-            "name": "c_rec",
+            "multilineTextboxSpec": {
+              "lines": [
+                "Data sources: news data from the GDELT Project (https://www.gdeltproject.org/). Reservation data from the Recreation Information Database (RIDB), Recreation.gov. Search interest from Google Trends (https://www.google.com/trends).\n"
+              ]
+            },
+            "name": "t_foot3"
+          }
+        }
+      ],
+      "name": "p3_release_rush",
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "displayName": "4 Lakehouse: scale and grain",
+      "layout": [
+        {
+          "position": {
+            "height": 5,
+            "width": 6,
+            "x": 0,
+            "y": 0
+          },
+          "widget": {
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Lakehouse: scale and grain\n",
+                "\n",
+                "**Pipeline.** Landing Volume (00) → Bronze, Silver and Gold (01-03, 05, 07) → star schema (09: 2 dimensions, 4 facts) → detail star (10: 3 dimensions, 4 facts) → queries (11) and this dashboard (12 checks its datasets). The run-once forecast tests (06, 08) read Gold and wrote the held-out results on page 1.\n",
+                "\n",
+                "**GDELT.** The GKG archive, files listed 2015-02-18 to 2026-11-08, was scanned in full on one laptop. Databricks holds one audit row per file, with its record count (fact_gkg_file), and one row per GKG record, URL and park it names (fact_news_match). The news signal counts only the matches that pass the URL rule, whose precision (P = 0.5022) is below the 0.90 bar.\n"
+              ]
+            },
+            "name": "t_pipeline"
+          }
+        },
+        {
+          "position": {
+            "height": 3,
+            "width": 2,
+            "x": 0,
+            "y": 5
+          },
+          "widget": {
+            "name": "c_tbdec",
             "queries": [
               {
                 "name": "main_query",
@@ -557,8 +2344,8 @@
                   "disaggregated": false,
                   "fields": [
                     {
-                      "expression": "SUM(`gkg_records`)",
-                      "name": "sum(gkg_records)"
+                      "expression": "SUM(`tb_decompressed`)",
+                      "name": "sum(tb_decompressed)"
                     }
                   ]
                 }
@@ -567,23 +2354,23 @@
             "spec": {
               "encodings": {
                 "value": {
-                  "displayName": "GDELT GKG records scanned",
-                  "fieldName": "sum(gkg_records)",
+                  "displayName": "TB of GDELT GKG scanned (decompressed)",
+                  "fieldName": "sum(tb_decompressed)",
                   "format": {
                     "abbreviation": "none",
                     "decimalPlaces": {
-                      "places": 0,
-                      "type": "max"
+                      "places": 2,
+                      "type": "exact"
                     },
                     "type": "number-plain"
                   }
                 }
               },
               "frame": {
-                "description": "Records in the GKG files of the full archive scan (fact_gkg_file).",
+                "description": "1 TB = 10^12 bytes (fact_gkg_file).",
                 "showDescription": true,
                 "showTitle": true,
-                "title": "GDELT GKG records scanned"
+                "title": "TB of GDELT GKG scanned (decompressed)"
               },
               "version": 2,
               "widgetType": "counter"
@@ -592,10 +2379,10 @@
         },
         {
           "position": {
-            "height": 2,
+            "height": 3,
             "width": 2,
-            "x": 4,
-            "y": 3
+            "x": 2,
+            "y": 5
           },
           "widget": {
             "name": "c_tb",
@@ -630,7 +2417,7 @@
                 }
               },
               "frame": {
-                "description": "1 TB = 10^12 bytes. Decompressed: 9.06 TB (fact_gkg_file).",
+                "description": "1 TB = 10^12 bytes (fact_gkg_file).",
                 "showDescription": true,
                 "showTitle": true,
                 "title": "TB downloaded from GDELT (zipped)"
@@ -642,10 +2429,210 @@
         },
         {
           "position": {
-            "height": 7,
+            "height": 3,
+            "width": 2,
+            "x": 4,
+            "y": 5
+          },
+          "widget": {
+            "name": "c_files",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "heft",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "SUM(`gkg_files_ok`)",
+                      "name": "sum(gkg_files_ok)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "displayName": "GKG files downloaded, MD5-checked and scanned",
+                  "fieldName": "sum(gkg_files_ok)",
+                  "format": {
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "places": 0,
+                      "type": "max"
+                    },
+                    "type": "number-plain"
+                  }
+                }
+              },
+              "frame": {
+                "description": "Of 403,694 listed: 128 missing on the server, 1 fails its MD5 check.",
+                "showDescription": true,
+                "showTitle": true,
+                "title": "GKG files downloaded, MD5-checked and scanned"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 3,
+            "width": 2,
+            "x": 0,
+            "y": 8
+          },
+          "widget": {
+            "name": "c_rec",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "heft",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "SUM(`gkg_records`)",
+                      "name": "sum(gkg_records)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "displayName": "GDELT GKG records scanned",
+                  "fieldName": "sum(gkg_records)",
+                  "format": {
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "places": 0,
+                      "type": "max"
+                    },
+                    "type": "number-plain"
+                  }
+                }
+              },
+              "frame": {
+                "description": "Records in the scanned GKG files (fact_gkg_file).",
+                "showDescription": true,
+                "showTitle": true,
+                "title": "GDELT GKG records scanned"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 3,
+            "width": 2,
+            "x": 2,
+            "y": 8
+          },
+          "widget": {
+            "name": "c_news",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "heft",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "SUM(`news_matches`)",
+                      "name": "sum(news_matches)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "displayName": "Park news matches, all dates",
+                  "fieldName": "sum(news_matches)",
+                  "format": {
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "places": 0,
+                      "type": "max"
+                    },
+                    "type": "number-plain"
+                  }
+                }
+              },
+              "frame": {
+                "description": "One row per GKG record, URL and park (fact_news_match).",
+                "showDescription": true,
+                "showTitle": true,
+                "title": "Park news matches, all dates"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 3,
+            "width": 2,
+            "x": 4,
+            "y": 8
+          },
+          "widget": {
+            "name": "c_res",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "heft",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "SUM(`reservations`)",
+                      "name": "sum(reservations)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "encodings": {
+                "value": {
+                  "displayName": "RIDB reservations with a stay start date",
+                  "fieldName": "sum(reservations)",
+                  "format": {
+                    "abbreviation": "none",
+                    "decimalPlaces": {
+                      "places": 0,
+                      "type": "max"
+                    },
+                    "type": "number-plain"
+                  }
+                }
+              },
+              "frame": {
+                "description": "Counted in SQL; gross: the RIDB files have no cancellation status.",
+                "showDescription": true,
+                "showTitle": true,
+                "title": "RIDB reservations with a stay start date"
+              },
+              "version": 2,
+              "widgetType": "counter"
+            }
+          }
+        },
+        {
+          "position": {
+            "height": 10,
             "width": 6,
             "x": 0,
-            "y": 5
+            "y": 11
           },
           "widget": {
             "name": "tb_tables",
@@ -844,7 +2831,7 @@
             "height": 4,
             "width": 6,
             "x": 0,
-            "y": 12
+            "y": 21
           },
           "widget": {
             "name": "tb_ladder",
@@ -1072,7 +3059,7 @@
             "height": 6,
             "width": 6,
             "x": 0,
-            "y": 16
+            "y": 25
           },
           "widget": {
             "name": "l_nights",
@@ -1100,6 +3087,23 @@
               }
             ],
             "spec": {
+              "annotations": [
+                {
+                  "encodings": {
+                    "color": {
+                      "value": "#919191"
+                    },
+                    "label": {
+                      "value": "YELL's peak, 2022-06-17: June 2022 flood closure"
+                    },
+                    "x": {
+                      "dataType": "DATETIME",
+                      "dataValue": "2022-06-17T00:00:00.000"
+                    }
+                  },
+                  "type": "vertical-line"
+                }
+              ],
               "encodings": {
                 "color": {
                   "displayName": "Park",
@@ -1154,7 +3158,7 @@
                 }
               },
               "frame": {
-                "description": "FY2021-FY2025: all five parks have camping. Site-nights count Recreation.gov reservations only, and the warehouse has no campsite capacity. Counts of reservations are gross: the RIDB files have no cancellation status. YELL's peak (2022-06-17) falls in the June 2022 flood closure: gross counts keep the bookings that the closure cancelled.",
+                "description": "Camping site-nights per park and night.",
                 "showDescription": true,
                 "showTitle": true,
                 "title": "Camping site-nights per night, FY2021-FY2025"
@@ -1163,1196 +3167,44 @@
               "widgetType": "line"
             }
           }
-        }
-      ],
-      "name": "p1_data",
-      "pageType": "PAGE_TYPE_CANVAS"
-    },
-    {
-      "displayName": "2 Reservations as a signal",
-      "layout": [
-        {
-          "position": {
-            "height": 1,
-            "width": 2,
-            "x": 0,
-            "y": 0
-          },
-          "widget": {
-            "name": "f_park",
-            "queries": [
-              {
-                "name": "dashboards/7e65a76986930a2c3769fc42398f9c16/datasets/15ceec77c7a7cec8cc0e8b3be5e377e3_park_code",
-                "query": {
-                  "datasetName": "park_month",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "expression": "`park_code`",
-                      "name": "park_code"
-                    },
-                    {
-                      "expression": "COUNT_IF(`associative_filter_predicate_group`)",
-                      "name": "park_code_associativity"
-                    }
-                  ]
-                }
-              },
-              {
-                "name": "dashboards/7e65a76986930a2c3769fc42398f9c16/datasets/092fc9a040615a035695cb1d4f4ffc7f_park_code",
-                "query": {
-                  "datasetName": "hour_of_day_pt",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "expression": "`park_code`",
-                      "name": "park_code"
-                    },
-                    {
-                      "expression": "COUNT_IF(`associative_filter_predicate_group`)",
-                      "name": "park_code_associativity"
-                    }
-                  ]
-                }
-              },
-              {
-                "name": "dashboards/7e65a76986930a2c3769fc42398f9c16/datasets/39c1bb7e57755afaf2639dfc4ea1f7d6_park_code",
-                "query": {
-                  "datasetName": "q02_otb_lead_times",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "expression": "`park_code`",
-                      "name": "park_code"
-                    },
-                    {
-                      "expression": "COUNT_IF(`associative_filter_predicate_group`)",
-                      "name": "park_code_associativity"
-                    }
-                  ]
-                }
-              },
-              {
-                "name": "dashboards/7e65a76986930a2c3769fc42398f9c16/datasets/5b451d840992d7e4a91f0fe099d4d5bf_park_code",
-                "query": {
-                  "datasetName": "q03_release_rush",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "expression": "`park_code`",
-                      "name": "park_code"
-                    },
-                    {
-                      "expression": "COUNT_IF(`associative_filter_predicate_group`)",
-                      "name": "park_code_associativity"
-                    }
-                  ]
-                }
-              }
-            ],
-            "spec": {
-              "encodings": {
-                "fields": [
-                  {
-                    "displayName": "park_code",
-                    "fieldName": "park_code",
-                    "queryName": "dashboards/7e65a76986930a2c3769fc42398f9c16/datasets/15ceec77c7a7cec8cc0e8b3be5e377e3_park_code"
-                  },
-                  {
-                    "displayName": "park_code",
-                    "fieldName": "park_code",
-                    "queryName": "dashboards/7e65a76986930a2c3769fc42398f9c16/datasets/092fc9a040615a035695cb1d4f4ffc7f_park_code"
-                  },
-                  {
-                    "displayName": "park_code",
-                    "fieldName": "park_code",
-                    "queryName": "dashboards/7e65a76986930a2c3769fc42398f9c16/datasets/39c1bb7e57755afaf2639dfc4ea1f7d6_park_code"
-                  },
-                  {
-                    "displayName": "park_code",
-                    "fieldName": "park_code",
-                    "queryName": "dashboards/7e65a76986930a2c3769fc42398f9c16/datasets/5b451d840992d7e4a91f0fe099d4d5bf_park_code"
-                  }
-                ]
-              },
-              "frame": {
-                "showTitle": true,
-                "title": "Park"
-              },
-              "version": 2,
-              "widgetType": "filter-multi-select"
-            }
-          }
         },
         {
           "position": {
-            "height": 5,
+            "height": 3,
             "width": 6,
             "x": 0,
-            "y": 1
-          },
-          "widget": {
-            "name": "l_visits",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "park_month",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "expression": "`park_code`",
-                      "name": "park_code"
-                    },
-                    {
-                      "expression": "DATE_TRUNC(\"MONTH\", `month_start`)",
-                      "name": "monthly(month_start)"
-                    },
-                    {
-                      "expression": "SUM(`visitors`)",
-                      "name": "sum(visitors)"
-                    }
-                  ]
-                }
-              }
-            ],
-            "spec": {
-              "encodings": {
-                "color": {
-                  "displayName": "Park",
-                  "fieldName": "park_code",
-                  "scale": {
-                    "mappings": [
-                      {
-                        "color": "#077A9D",
-                        "value": "GRCA"
-                      },
-                      {
-                        "color": "#00A972",
-                        "value": "GRSM"
-                      },
-                      {
-                        "color": "#FFAB00",
-                        "value": "YELL"
-                      },
-                      {
-                        "color": "#FF3621",
-                        "value": "YOSE"
-                      },
-                      {
-                        "color": "#AB4057",
-                        "value": "ZION"
-                      }
-                    ],
-                    "type": "categorical"
-                  }
-                },
-                "x": {
-                  "displayName": "Month",
-                  "fieldName": "monthly(month_start)",
-                  "scale": {
-                    "type": "temporal"
-                  }
-                },
-                "y": {
-                  "displayName": "Recreation visits",
-                  "fieldName": "sum(visitors)",
-                  "format": {
-                    "abbreviation": "compact",
-                    "decimalPlaces": {
-                      "places": 2,
-                      "type": "max"
-                    },
-                    "type": "number-plain"
-                  },
-                  "scale": {
-                    "type": "quantitative"
-                  }
-                }
-              },
-              "frame": {
-                "description": "NPS recreation visits, calendar months.",
-                "showDescription": true,
-                "showTitle": true,
-                "title": "NPS recreation visits per month"
-              },
-              "version": 3,
-              "widgetType": "line"
-            }
-          }
-        },
-        {
-          "position": {
-            "height": 6,
-            "width": 3,
-            "x": 0,
-            "y": 6
-          },
-          "widget": {
-            "name": "s_q02",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "q02_otb_lead_times",
-                  "disaggregated": true,
-                  "fields": [
-                    {
-                      "expression": "`park_code`",
-                      "name": "park_code"
-                    },
-                    {
-                      "expression": "`days_before_day1`",
-                      "name": "days_before_day1"
-                    },
-                    {
-                      "expression": "`corr_vs_usual_month`",
-                      "name": "corr_vs_usual_month"
-                    }
-                  ]
-                }
-              }
-            ],
-            "spec": {
-              "encodings": {
-                "color": {
-                  "displayName": "Park",
-                  "fieldName": "park_code",
-                  "scale": {
-                    "mappings": [
-                      {
-                        "color": "#077A9D",
-                        "value": "GRCA"
-                      },
-                      {
-                        "color": "#00A972",
-                        "value": "GRSM"
-                      },
-                      {
-                        "color": "#FFAB00",
-                        "value": "YELL"
-                      },
-                      {
-                        "color": "#FF3621",
-                        "value": "YOSE"
-                      },
-                      {
-                        "color": "#AB4057",
-                        "value": "ZION"
-                      }
-                    ],
-                    "type": "categorical"
-                  }
-                },
-                "x": {
-                  "axis": {
-                    "title": "Days before day 1 of the stay month"
-                  },
-                  "displayName": "days_before_day1",
-                  "fieldName": "days_before_day1",
-                  "scale": {
-                    "type": "quantitative"
-                  }
-                },
-                "y": {
-                  "axis": {
-                    "title": "r against the usual calendar month"
-                  },
-                  "displayName": "corr_vs_usual_month",
-                  "fieldName": "corr_vs_usual_month",
-                  "scale": {
-                    "type": "quantitative"
-                  }
-                }
-              },
-              "frame": {
-                "description": "r between the camping reservations on the books N days before day 1 of a month and that month's visits, both taken against the park's usual value for the calendar month. This is in-sample and descriptive; A2 is the held-out test. For 110 independent months, |r| below about 0.19 cannot be told from 0 (about 0.30 for 43). YELL's 43 months include the June 2022 flood closure, and gross counts keep the bookings that the closure cancelled; its correlations from 30 days on are negative. These are correlations, not causes.",
-                "showDescription": true,
-                "showTitle": true,
-                "title": "Bookings on the books vs deseasonalized visits: r by days before day 1"
-              },
-              "version": 3,
-              "widgetType": "scatter"
-            }
-          }
-        },
-        {
-          "position": {
-            "height": 6,
-            "width": 3,
-            "x": 3,
-            "y": 6
-          },
-          "widget": {
-            "name": "b_hour",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "hour_of_day_pt",
-                  "disaggregated": false,
-                  "fields": [
-                    {
-                      "expression": "`park_code`",
-                      "name": "park_code"
-                    },
-                    {
-                      "expression": "`hour_label`",
-                      "name": "hour_label"
-                    },
-                    {
-                      "expression": "SUM(`reservations`)",
-                      "name": "sum(reservations)"
-                    }
-                  ]
-                }
-              }
-            ],
-            "spec": {
-              "encodings": {
-                "color": {
-                  "displayName": "Park",
-                  "fieldName": "park_code",
-                  "scale": {
-                    "mappings": [
-                      {
-                        "color": "#077A9D",
-                        "value": "GRCA"
-                      },
-                      {
-                        "color": "#00A972",
-                        "value": "GRSM"
-                      },
-                      {
-                        "color": "#FFAB00",
-                        "value": "YELL"
-                      },
-                      {
-                        "color": "#FF3621",
-                        "value": "YOSE"
-                      },
-                      {
-                        "color": "#AB4057",
-                        "value": "ZION"
-                      }
-                    ],
-                    "type": "categorical"
-                  }
-                },
-                "x": {
-                  "axis": {
-                    "title": "Pacific hour of the order (07 = 07:00-07:59)"
-                  },
-                  "displayName": "Pacific hour of the order (07 = 07:00-07:59)",
-                  "fieldName": "hour_label",
-                  "scale": {
-                    "sort": {
-                      "by": "custom-order",
-                      "orderedValues": [
-                        "00",
-                        "01",
-                        "02",
-                        "03",
-                        "04",
-                        "05",
-                        "06",
-                        "07",
-                        "08",
-                        "09",
-                        "10",
-                        "11",
-                        "12",
-                        "13",
-                        "14",
-                        "15",
-                        "16",
-                        "17",
-                        "18",
-                        "19",
-                        "20",
-                        "21",
-                        "22",
-                        "23"
-                      ]
-                    },
-                    "type": "categorical"
-                  }
-                },
-                "y": {
-                  "axis": {
-                    "title": "Timed camping reservations"
-                  },
-                  "displayName": "Timed camping reservations",
-                  "fieldName": "sum(reservations)",
-                  "format": {
-                    "abbreviation": "compact",
-                    "decimalPlaces": {
-                      "places": 2,
-                      "type": "max"
-                    },
-                    "type": "number-plain"
-                  },
-                  "scale": {
-                    "type": "quantitative"
-                  }
-                }
-              },
-              "frame": {
-                "description": "Order times exist in the FY2018-FY2025 files only, and YELL has camping stays from FY2021 on. Counts of reservations are gross: the RIDB files have no cancellation status. The data show the concentration, not its cause: release rules are not in the warehouse.",
-                "showDescription": true,
-                "showTitle": true,
-                "title": "Timed camping reservations by Pacific hour of the order"
-              },
-              "mark": {
-                "layout": "stack"
-              },
-              "version": 3,
-              "widgetType": "bar"
-            }
-          }
-        },
-        {
-          "position": {
-            "height": 5,
-            "width": 6,
-            "x": 0,
-            "y": 12
-          },
-          "widget": {
-            "name": "tb_q03",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "q03_release_rush",
-                  "disaggregated": true,
-                  "fields": [
-                    {
-                      "expression": "`park_code`",
-                      "name": "park_code"
-                    },
-                    {
-                      "expression": "`timed_camping_reservations`",
-                      "name": "timed_camping_reservations"
-                    },
-                    {
-                      "expression": "`busiest_hour_pct`",
-                      "name": "busiest_hour_pct"
-                    },
-                    {
-                      "expression": "`busiest_cell_day_of_month`",
-                      "name": "busiest_cell_day_of_month"
-                    },
-                    {
-                      "expression": "`busiest_cell_pct`",
-                      "name": "busiest_cell_pct"
-                    },
-                    {
-                      "expression": "`busiest_cell_first_15min_pct`",
-                      "name": "busiest_cell_first_15min_pct"
-                    },
-                    {
-                      "expression": "`second_cell_pct`",
-                      "name": "second_cell_pct"
-                    },
-                    {
-                      "expression": "`median_lead_days_busiest_hour`",
-                      "name": "median_lead_days_busiest_hour"
-                    },
-                    {
-                      "expression": "`median_lead_days_other_hours`",
-                      "name": "median_lead_days_other_hours"
-                    }
-                  ]
-                }
-              }
-            ],
-            "spec": {
-              "allowHTMLByDefault": false,
-              "condensed": true,
-              "encodings": {
-                "columns": [
-                  {
-                    "alignContent": "left",
-                    "allowHTML": false,
-                    "allowSearch": false,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ],
-                    "displayAs": "string",
-                    "displayName": "park_code",
-                    "fieldName": "park_code",
-                    "highlightLinks": false,
-                    "imageHeight": "",
-                    "imageTitleTemplate": "{{ @ }}",
-                    "imageUrlTemplate": "{{ @ }}",
-                    "imageWidth": "",
-                    "linkOpenInNewTab": true,
-                    "linkTextTemplate": "{{ @ }}",
-                    "linkTitleTemplate": "{{ @ }}",
-                    "linkUrlTemplate": "{{ @ }}",
-                    "order": 100000,
-                    "preserveWhitespace": false,
-                    "title": "Park",
-                    "type": "string",
-                    "useMonospaceFont": false,
-                    "visible": true
-                  },
-                  {
-                    "alignContent": "right",
-                    "allowHTML": false,
-                    "allowSearch": false,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ],
-                    "displayAs": "number",
-                    "displayName": "timed_camping_reservations",
-                    "fieldName": "timed_camping_reservations",
-                    "highlightLinks": false,
-                    "imageHeight": "",
-                    "imageTitleTemplate": "{{ @ }}",
-                    "imageUrlTemplate": "{{ @ }}",
-                    "imageWidth": "",
-                    "linkOpenInNewTab": true,
-                    "linkTextTemplate": "{{ @ }}",
-                    "linkTitleTemplate": "{{ @ }}",
-                    "linkUrlTemplate": "{{ @ }}",
-                    "numberFormat": "0,0",
-                    "order": 100001,
-                    "preserveWhitespace": false,
-                    "title": "Timed camping reservations",
-                    "type": "integer",
-                    "useMonospaceFont": false,
-                    "visible": true
-                  },
-                  {
-                    "alignContent": "right",
-                    "allowHTML": false,
-                    "allowSearch": false,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ],
-                    "displayAs": "number",
-                    "displayName": "busiest_hour_pct",
-                    "fieldName": "busiest_hour_pct",
-                    "highlightLinks": false,
-                    "imageHeight": "",
-                    "imageTitleTemplate": "{{ @ }}",
-                    "imageUrlTemplate": "{{ @ }}",
-                    "imageWidth": "",
-                    "linkOpenInNewTab": true,
-                    "linkTextTemplate": "{{ @ }}",
-                    "linkTitleTemplate": "{{ @ }}",
-                    "linkUrlTemplate": "{{ @ }}",
-                    "numberFormat": "0.00",
-                    "order": 100002,
-                    "preserveWhitespace": false,
-                    "title": "% in the busiest hour (07 PT, any day)",
-                    "type": "float",
-                    "useMonospaceFont": false,
-                    "visible": true
-                  },
-                  {
-                    "alignContent": "right",
-                    "allowHTML": false,
-                    "allowSearch": false,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ],
-                    "displayAs": "number",
-                    "displayName": "busiest_cell_day_of_month",
-                    "fieldName": "busiest_cell_day_of_month",
-                    "highlightLinks": false,
-                    "imageHeight": "",
-                    "imageTitleTemplate": "{{ @ }}",
-                    "imageUrlTemplate": "{{ @ }}",
-                    "imageWidth": "",
-                    "linkOpenInNewTab": true,
-                    "linkTextTemplate": "{{ @ }}",
-                    "linkTitleTemplate": "{{ @ }}",
-                    "linkUrlTemplate": "{{ @ }}",
-                    "numberFormat": "0",
-                    "order": 100003,
-                    "preserveWhitespace": false,
-                    "title": "Busiest hour of the month: day (07 PT)",
-                    "type": "integer",
-                    "useMonospaceFont": false,
-                    "visible": true
-                  },
-                  {
-                    "alignContent": "right",
-                    "allowHTML": false,
-                    "allowSearch": false,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ],
-                    "displayAs": "number",
-                    "displayName": "busiest_cell_pct",
-                    "fieldName": "busiest_cell_pct",
-                    "highlightLinks": false,
-                    "imageHeight": "",
-                    "imageTitleTemplate": "{{ @ }}",
-                    "imageUrlTemplate": "{{ @ }}",
-                    "imageWidth": "",
-                    "linkOpenInNewTab": true,
-                    "linkTextTemplate": "{{ @ }}",
-                    "linkTitleTemplate": "{{ @ }}",
-                    "linkUrlTemplate": "{{ @ }}",
-                    "numberFormat": "0.00",
-                    "order": 100004,
-                    "preserveWhitespace": false,
-                    "title": "% in that hour",
-                    "type": "float",
-                    "useMonospaceFont": false,
-                    "visible": true
-                  },
-                  {
-                    "alignContent": "right",
-                    "allowHTML": false,
-                    "allowSearch": false,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ],
-                    "displayAs": "number",
-                    "displayName": "busiest_cell_first_15min_pct",
-                    "fieldName": "busiest_cell_first_15min_pct",
-                    "highlightLinks": false,
-                    "imageHeight": "",
-                    "imageTitleTemplate": "{{ @ }}",
-                    "imageUrlTemplate": "{{ @ }}",
-                    "imageWidth": "",
-                    "linkOpenInNewTab": true,
-                    "linkTextTemplate": "{{ @ }}",
-                    "linkTitleTemplate": "{{ @ }}",
-                    "linkUrlTemplate": "{{ @ }}",
-                    "numberFormat": "0.00",
-                    "order": 100005,
-                    "preserveWhitespace": false,
-                    "title": "% in its first 15 minutes",
-                    "type": "float",
-                    "useMonospaceFont": false,
-                    "visible": true
-                  },
-                  {
-                    "alignContent": "right",
-                    "allowHTML": false,
-                    "allowSearch": false,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ],
-                    "displayAs": "number",
-                    "displayName": "second_cell_pct",
-                    "fieldName": "second_cell_pct",
-                    "highlightLinks": false,
-                    "imageHeight": "",
-                    "imageTitleTemplate": "{{ @ }}",
-                    "imageUrlTemplate": "{{ @ }}",
-                    "imageWidth": "",
-                    "linkOpenInNewTab": true,
-                    "linkTextTemplate": "{{ @ }}",
-                    "linkTitleTemplate": "{{ @ }}",
-                    "linkUrlTemplate": "{{ @ }}",
-                    "numberFormat": "0.00",
-                    "order": 100006,
-                    "preserveWhitespace": false,
-                    "title": "% in the second-busiest hour of the month",
-                    "type": "float",
-                    "useMonospaceFont": false,
-                    "visible": true
-                  },
-                  {
-                    "alignContent": "right",
-                    "allowHTML": false,
-                    "allowSearch": false,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ],
-                    "displayAs": "number",
-                    "displayName": "median_lead_days_busiest_hour",
-                    "fieldName": "median_lead_days_busiest_hour",
-                    "highlightLinks": false,
-                    "imageHeight": "",
-                    "imageTitleTemplate": "{{ @ }}",
-                    "imageUrlTemplate": "{{ @ }}",
-                    "imageWidth": "",
-                    "linkOpenInNewTab": true,
-                    "linkTextTemplate": "{{ @ }}",
-                    "linkTitleTemplate": "{{ @ }}",
-                    "linkUrlTemplate": "{{ @ }}",
-                    "numberFormat": "0.0",
-                    "order": 100007,
-                    "preserveWhitespace": false,
-                    "title": "Median days ahead, 07:00 PT hour (any day)",
-                    "type": "float",
-                    "useMonospaceFont": false,
-                    "visible": true
-                  },
-                  {
-                    "alignContent": "right",
-                    "allowHTML": false,
-                    "allowSearch": false,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ],
-                    "displayAs": "number",
-                    "displayName": "median_lead_days_other_hours",
-                    "fieldName": "median_lead_days_other_hours",
-                    "highlightLinks": false,
-                    "imageHeight": "",
-                    "imageTitleTemplate": "{{ @ }}",
-                    "imageUrlTemplate": "{{ @ }}",
-                    "imageWidth": "",
-                    "linkOpenInNewTab": true,
-                    "linkTextTemplate": "{{ @ }}",
-                    "linkTitleTemplate": "{{ @ }}",
-                    "linkUrlTemplate": "{{ @ }}",
-                    "numberFormat": "0.0",
-                    "order": 100008,
-                    "preserveWhitespace": false,
-                    "title": "Median days ahead, other hours",
-                    "type": "float",
-                    "useMonospaceFont": false,
-                    "visible": true
-                  }
-                ]
-              },
-              "frame": {
-                "description": "Shares of each park's timed camping reservations. The busiest hour of the day is 07 PT in all five parks. Order times exist in the FY2018-FY2025 files only, and YELL has camping stays from FY2021 on. Counts of reservations are gross: the RIDB files have no cancellation status. The data show the concentration, not its cause: release rules are not in the warehouse.",
-                "showDescription": true,
-                "showTitle": true,
-                "title": "The release rush (Q03, Pacific time)"
-              },
-              "invisibleColumns": [
-                {
-                  "alignContent": "right",
-                  "allowHTML": false,
-                  "allowSearch": false,
-                  "booleanValues": [
-                    "false",
-                    "true"
-                  ],
-                  "displayAs": "number",
-                  "highlightLinks": false,
-                  "imageHeight": "",
-                  "imageTitleTemplate": "{{ @ }}",
-                  "imageUrlTemplate": "{{ @ }}",
-                  "imageWidth": "",
-                  "linkOpenInNewTab": true,
-                  "linkTextTemplate": "{{ @ }}",
-                  "linkTitleTemplate": "{{ @ }}",
-                  "linkUrlTemplate": "{{ @ }}",
-                  "name": "busiest_hour_pt",
-                  "numberFormat": "0",
-                  "order": 100000,
-                  "preserveWhitespace": false,
-                  "title": "busiest_hour_pt",
-                  "type": "integer",
-                  "useMonospaceFont": false
-                },
-                {
-                  "alignContent": "right",
-                  "allowHTML": false,
-                  "allowSearch": false,
-                  "booleanValues": [
-                    "false",
-                    "true"
-                  ],
-                  "displayAs": "number",
-                  "highlightLinks": false,
-                  "imageHeight": "",
-                  "imageTitleTemplate": "{{ @ }}",
-                  "imageUrlTemplate": "{{ @ }}",
-                  "imageWidth": "",
-                  "linkOpenInNewTab": true,
-                  "linkTextTemplate": "{{ @ }}",
-                  "linkTitleTemplate": "{{ @ }}",
-                  "linkUrlTemplate": "{{ @ }}",
-                  "name": "busiest_cell_hour_pt",
-                  "numberFormat": "0",
-                  "order": 100001,
-                  "preserveWhitespace": false,
-                  "title": "busiest_cell_hour_pt",
-                  "type": "integer",
-                  "useMonospaceFont": false
-                }
-              ],
-              "itemsPerPage": 25,
-              "paginationSize": "default",
-              "version": 1,
-              "widgetType": "table",
-              "withRowNumber": false
-            }
-          }
-        }
-      ],
-      "name": "p2_signal",
-      "pageType": "PAGE_TYPE_CANVAS"
-    },
-    {
-      "displayName": "3 Conclusion",
-      "layout": [
-        {
-          "position": {
-            "height": 5,
-            "width": 6,
-            "x": 0,
-            "y": 0
-          },
-          "widget": {
-            "name": "tb_q07",
-            "queries": [
-              {
-                "name": "main_query",
-                "query": {
-                  "datasetName": "q07_signal_comparison",
-                  "disaggregated": true,
-                  "fields": [
-                    {
-                      "expression": "`park_code`",
-                      "name": "park_code"
-                    },
-                    {
-                      "expression": "`months`",
-                      "name": "months"
-                    },
-                    {
-                      "expression": "`corr_bookings_day1`",
-                      "name": "corr_bookings_day1"
-                    },
-                    {
-                      "expression": "`corr_news_prev_month`",
-                      "name": "corr_news_prev_month"
-                    },
-                    {
-                      "expression": "`corr_search_prev_month`",
-                      "name": "corr_search_prev_month"
-                    },
-                    {
-                      "expression": "`corr_site_nights_same_month`",
-                      "name": "corr_site_nights_same_month"
-                    },
-                    {
-                      "expression": "`corr_news_same_month`",
-                      "name": "corr_news_same_month"
-                    },
-                    {
-                      "expression": "`r2_bookings`",
-                      "name": "r2_bookings"
-                    },
-                    {
-                      "expression": "`r2_added_by_news`",
-                      "name": "r2_added_by_news"
-                    }
-                  ]
-                }
-              }
-            ],
-            "spec": {
-              "allowHTMLByDefault": false,
-              "condensed": true,
-              "encodings": {
-                "columns": [
-                  {
-                    "alignContent": "left",
-                    "allowHTML": false,
-                    "allowSearch": false,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ],
-                    "displayAs": "string",
-                    "displayName": "park_code",
-                    "fieldName": "park_code",
-                    "highlightLinks": false,
-                    "imageHeight": "",
-                    "imageTitleTemplate": "{{ @ }}",
-                    "imageUrlTemplate": "{{ @ }}",
-                    "imageWidth": "",
-                    "linkOpenInNewTab": true,
-                    "linkTextTemplate": "{{ @ }}",
-                    "linkTitleTemplate": "{{ @ }}",
-                    "linkUrlTemplate": "{{ @ }}",
-                    "order": 100000,
-                    "preserveWhitespace": false,
-                    "title": "Park",
-                    "type": "string",
-                    "useMonospaceFont": false,
-                    "visible": true
-                  },
-                  {
-                    "alignContent": "right",
-                    "allowHTML": false,
-                    "allowSearch": false,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ],
-                    "displayAs": "number",
-                    "displayName": "months",
-                    "fieldName": "months",
-                    "highlightLinks": false,
-                    "imageHeight": "",
-                    "imageTitleTemplate": "{{ @ }}",
-                    "imageUrlTemplate": "{{ @ }}",
-                    "imageWidth": "",
-                    "linkOpenInNewTab": true,
-                    "linkTextTemplate": "{{ @ }}",
-                    "linkTitleTemplate": "{{ @ }}",
-                    "linkUrlTemplate": "{{ @ }}",
-                    "numberFormat": "0",
-                    "order": 100001,
-                    "preserveWhitespace": false,
-                    "title": "Months",
-                    "type": "integer",
-                    "useMonospaceFont": false,
-                    "visible": true
-                  },
-                  {
-                    "alignContent": "right",
-                    "allowHTML": false,
-                    "allowSearch": false,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ],
-                    "displayAs": "number",
-                    "displayName": "corr_bookings_day1",
-                    "fieldName": "corr_bookings_day1",
-                    "highlightLinks": false,
-                    "imageHeight": "",
-                    "imageTitleTemplate": "{{ @ }}",
-                    "imageUrlTemplate": "{{ @ }}",
-                    "imageWidth": "",
-                    "linkOpenInNewTab": true,
-                    "linkTextTemplate": "{{ @ }}",
-                    "linkTitleTemplate": "{{ @ }}",
-                    "linkUrlTemplate": "{{ @ }}",
-                    "numberFormat": "0.000",
-                    "order": 100002,
-                    "preserveWhitespace": false,
-                    "title": "r bookings at day 1",
-                    "type": "float",
-                    "useMonospaceFont": false,
-                    "visible": true
-                  },
-                  {
-                    "alignContent": "right",
-                    "allowHTML": false,
-                    "allowSearch": false,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ],
-                    "displayAs": "number",
-                    "displayName": "corr_news_prev_month",
-                    "fieldName": "corr_news_prev_month",
-                    "highlightLinks": false,
-                    "imageHeight": "",
-                    "imageTitleTemplate": "{{ @ }}",
-                    "imageUrlTemplate": "{{ @ }}",
-                    "imageWidth": "",
-                    "linkOpenInNewTab": true,
-                    "linkTextTemplate": "{{ @ }}",
-                    "linkTitleTemplate": "{{ @ }}",
-                    "linkUrlTemplate": "{{ @ }}",
-                    "numberFormat": "0.000",
-                    "order": 100003,
-                    "preserveWhitespace": false,
-                    "title": "r news last month",
-                    "type": "float",
-                    "useMonospaceFont": false,
-                    "visible": true
-                  },
-                  {
-                    "alignContent": "right",
-                    "allowHTML": false,
-                    "allowSearch": false,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ],
-                    "displayAs": "number",
-                    "displayName": "corr_search_prev_month",
-                    "fieldName": "corr_search_prev_month",
-                    "highlightLinks": false,
-                    "imageHeight": "",
-                    "imageTitleTemplate": "{{ @ }}",
-                    "imageUrlTemplate": "{{ @ }}",
-                    "imageWidth": "",
-                    "linkOpenInNewTab": true,
-                    "linkTextTemplate": "{{ @ }}",
-                    "linkTitleTemplate": "{{ @ }}",
-                    "linkUrlTemplate": "{{ @ }}",
-                    "numberFormat": "0.000",
-                    "order": 100004,
-                    "preserveWhitespace": false,
-                    "title": "r search last month",
-                    "type": "float",
-                    "useMonospaceFont": false,
-                    "visible": true
-                  },
-                  {
-                    "alignContent": "right",
-                    "allowHTML": false,
-                    "allowSearch": false,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ],
-                    "displayAs": "number",
-                    "displayName": "corr_site_nights_same_month",
-                    "fieldName": "corr_site_nights_same_month",
-                    "highlightLinks": false,
-                    "imageHeight": "",
-                    "imageTitleTemplate": "{{ @ }}",
-                    "imageUrlTemplate": "{{ @ }}",
-                    "imageWidth": "",
-                    "linkOpenInNewTab": true,
-                    "linkTextTemplate": "{{ @ }}",
-                    "linkTitleTemplate": "{{ @ }}",
-                    "linkUrlTemplate": "{{ @ }}",
-                    "numberFormat": "0.000",
-                    "order": 100005,
-                    "preserveWhitespace": false,
-                    "title": "r site-nights same month (known after)",
-                    "type": "float",
-                    "useMonospaceFont": false,
-                    "visible": true
-                  },
-                  {
-                    "alignContent": "right",
-                    "allowHTML": false,
-                    "allowSearch": false,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ],
-                    "displayAs": "number",
-                    "displayName": "corr_news_same_month",
-                    "fieldName": "corr_news_same_month",
-                    "highlightLinks": false,
-                    "imageHeight": "",
-                    "imageTitleTemplate": "{{ @ }}",
-                    "imageUrlTemplate": "{{ @ }}",
-                    "imageWidth": "",
-                    "linkOpenInNewTab": true,
-                    "linkTextTemplate": "{{ @ }}",
-                    "linkTitleTemplate": "{{ @ }}",
-                    "linkUrlTemplate": "{{ @ }}",
-                    "numberFormat": "0.000",
-                    "order": 100006,
-                    "preserveWhitespace": false,
-                    "title": "r news same month (known after)",
-                    "type": "float",
-                    "useMonospaceFont": false,
-                    "visible": true
-                  },
-                  {
-                    "alignContent": "right",
-                    "allowHTML": false,
-                    "allowSearch": false,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ],
-                    "displayAs": "number",
-                    "displayName": "r2_bookings",
-                    "fieldName": "r2_bookings",
-                    "highlightLinks": false,
-                    "imageHeight": "",
-                    "imageTitleTemplate": "{{ @ }}",
-                    "imageUrlTemplate": "{{ @ }}",
-                    "imageWidth": "",
-                    "linkOpenInNewTab": true,
-                    "linkTextTemplate": "{{ @ }}",
-                    "linkTitleTemplate": "{{ @ }}",
-                    "linkUrlTemplate": "{{ @ }}",
-                    "numberFormat": "0.000",
-                    "order": 100007,
-                    "preserveWhitespace": false,
-                    "title": "R² bookings",
-                    "type": "float",
-                    "useMonospaceFont": false,
-                    "visible": true
-                  },
-                  {
-                    "alignContent": "right",
-                    "allowHTML": false,
-                    "allowSearch": false,
-                    "booleanValues": [
-                      "false",
-                      "true"
-                    ],
-                    "displayAs": "number",
-                    "displayName": "r2_added_by_news",
-                    "fieldName": "r2_added_by_news",
-                    "highlightLinks": false,
-                    "imageHeight": "",
-                    "imageTitleTemplate": "{{ @ }}",
-                    "imageUrlTemplate": "{{ @ }}",
-                    "imageWidth": "",
-                    "linkOpenInNewTab": true,
-                    "linkTextTemplate": "{{ @ }}",
-                    "linkTitleTemplate": "{{ @ }}",
-                    "linkUrlTemplate": "{{ @ }}",
-                    "numberFormat": "0.000",
-                    "order": 100008,
-                    "preserveWhitespace": false,
-                    "title": "R² added by news",
-                    "type": "float",
-                    "useMonospaceFont": false,
-                    "visible": true
-                  }
-                ]
-              },
-              "frame": {
-                "description": "This is in-sample and descriptive; A2 is the held-out test. search_index is scaled within each park, so it is compared within a park only. Site-nights and same-month news are known only after the month and are there for contrast. News here is the URL-rule count, which is below the precision bar (Q06); a noisy measure pulls correlations toward 0. In YELL, last month's news adds 0.179 of R² through a negative correlation (-0.417) over 43 months that include the June 2022 flood; without the five flood months news adds 0.010 (check_queries.py extras).",
-                "showDescription": true,
-                "showTitle": true,
-                "title": "Which signal moves with deseasonalized visits (Q07)"
-              },
-              "invisibleColumns": [],
-              "itemsPerPage": 25,
-              "paginationSize": "default",
-              "version": 1,
-              "widgetType": "table",
-              "withRowNumber": false
-            }
-          }
-        },
-        {
-          "position": {
-            "height": 7,
-            "width": 6,
-            "x": 0,
-            "y": 5
+            "y": 31
           },
           "widget": {
             "multilineTextboxSpec": {
               "lines": [
-                "## Conclusion\n",
+                "### Notes on site-nights\n",
                 "\n",
-                "- In-sample, camping bookings on the books at day 1 move with deseasonalized visits in ZION (r = 0.489) and GRSM (0.480), weakly in GRCA (0.226); YOSE (0.150) and YELL (0.066) are below the size that can be told from 0.\n",
-                "- Held out (21 months, 2024-01 to 2025-09, test A2), bookings lowered the forecast error (MAPE) in GRCA (16.39 to 15.89), YOSE (8.19 to 8.06) and ZION (12.40 to 10.12): 3 of 5 parks, the minimum the proposal set. They raised it in GRSM (12.39 to 13.09) and YELL (16.97 to 21.93). YOSE's margin (0.13) can be reversed by one left-out month, and GRCA's comes from 2025-07 to 2025-09. Of GRCA, YOSE and ZION, only ZION has a reservation effect (fitted on the training months) more than twice its standard error.\n",
-                "- 29.60% of Yosemite's timed camping reservations (FY2018-FY2025) were made in one hour of the month: the 15th, 07:00-07:59 Pacific.\n",
-                "- Last month's news adds 0.000 to 0.015 of R², except in YELL (0.179), where it comes from a negative correlation (-0.417) over 43 months that include the June 2022 flood; without the five flood months news adds 0.010. The news forecast test is descriptive (2 of 5 parks, 3 needed), and the URL rule is below the 0.90 precision bar.\n",
-                "- These are correlations, not causes. Reservation counts are gross. Fiscal years run October to September.\n"
+                "- FY2021-FY2025: all five parks have camping. Site-nights count Recreation.gov reservations only, and the warehouse has no campsite capacity.\n",
+                "- Counts of reservations are gross: the RIDB files have no cancellation status. YELL's peak (2022-06-17) falls in the June 2022 flood closure: gross counts keep the bookings that the closure cancelled.\n"
               ]
             },
-            "name": "t_concl"
+            "name": "t_nights_notes"
+          }
+        },
+        {
+          "position": {
+            "height": 2,
+            "width": 6,
+            "x": 0,
+            "y": 34
+          },
+          "widget": {
+            "multilineTextboxSpec": {
+              "lines": [
+                "Data sources: news data from the GDELT Project (https://www.gdeltproject.org/). Reservation data from the Recreation Information Database (RIDB), Recreation.gov. Search interest from Google Trends (https://www.google.com/trends).\n"
+              ]
+            },
+            "name": "t_foot4"
           }
         }
       ],
-      "name": "p3_conclusion",
+      "name": "p4_lakehouse",
       "pageType": "PAGE_TYPE_CANVAS"
     }
   ]
