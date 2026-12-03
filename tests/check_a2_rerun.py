@@ -19,7 +19,7 @@ a2_part2_spec.md: a park counts when round(MAPE_R, 2) < round(MAPE_B, 2), and PA
 must follow that rule in every primary row. The committed verdict must be the one in a2_part2_result.md (PASS, 3 of
 5 parks: GRCA, YOSE, ZION), and the rerun's verdict must be the same.
 
-From the repository root, after the rerun of README.md (How to run) with --out <folder>:
+From the repository root, after the rerun of docs/run_and_test.md (How to run) with --out <folder>:
   uv run python tests/check_a2_rerun.py --summary <folder>/a2_forecast_summary.csv --monthly <folder>/a2_forecast_monthly.csv
 --committed changes the folder of the committed files. Exit code 0 when both files match and the verdicts agree,
 1 otherwise.

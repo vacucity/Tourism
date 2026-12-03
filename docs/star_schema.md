@@ -222,7 +222,8 @@ returns 0 rows).
 
 On local PySpark (`tests/run_notebook_local.py --all-columns`) every gate and the publish check pass, with the
 committed reservation and news CSVs and a `gold_park_month` stand-in that has the real 660 keys and synthetic
-visits, search interest, weather and holiday counts. Six planted faults each stop that run; the README lists them.
+visits, search interest, weather and holiday counts. Six planted faults each stop that run;
+[Star schema in Databricks](pipeline.md#star-schema-in-databricks) lists them.
 
 ## Aggregating the measures in a dashboard
 
@@ -530,7 +531,7 @@ exported cells equal the committed notebooks (23 of 23 and 37 of 37). The output
 ### Testing before Databricks
 
 Before that, on 2026-12-01, 10 was tested locally in three steps. The commands of steps 1 and 2 are
-in the README, under How to run; step 3 is described below.
+in [How to run](run_and_test.md#how-to-run); step 3 is described below.
 1. Tier 0, without Spark. `tests/check_detail_star.py expect` (DuckDB 2.0.0, pandas 2.2.3) recomputes the expected
    numbers of 10 at full scale from the private pull and `data/landing`. It writes the Silver rules of 02, 05 and 07
    and the table rules of 10 again in DuckDB and Python, and prints counts and sums only. All 54 values that the

@@ -433,5 +433,5 @@ Before the Databricks run, these ran locally:
   of the chain run, and `compare --sample-dir` printed the same RESULT line.
 - Two earlier attempts at the chain did not finish. On 2026-12-01 one stopped in the first cell of 11 on a config read
   that has since been fixed (09 and 10 had passed every gate), and one stopped in 10 after 2,097 s when the local
-  Spark JVM exited (no gate had failed). The README command for 09, 10 and 11 without the scratch step has not
-  completed a run.
+  Spark JVM exited (no gate had failed). The command for 09, 10 and 11 in
+  [How to run](run_and_test.md#how-to-run), without the scratch step, has not completed a run.

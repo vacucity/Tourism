@@ -355,25 +355,25 @@ def park_filter(name: str, pos: dict, datasets: list, title: str) -> dict:
 
 # ---------------------------------------------------------------- texts (wording rules of the project docs)
 
-GROSS = "Counts of reservations are gross: the RIDB files have no cancellation status."  # docs/queries.md 42
-IN_SAMPLE = "This is in-sample and descriptive; A2 is the held-out test."                 # docs/queries.md 122
-SMALL_R = ("For 110 independent months, |r| below about 0.19 cannot be told from 0 (about 0.30 for 43).")  # 106
+GROSS = "Counts of reservations are gross: the RIDB files have no cancellation status."  # docs/queries.md 43
+IN_SAMPLE = "This is in-sample and descriptive; A2 is the held-out test."                 # docs/queries.md 123
+SMALL_R = ("For 110 independent months, |r| below about 0.19 cannot be told from 0 (about 0.30 for 43).")  # 107
 FLOOD = ("YELL's 43 months include the June 2022 flood closure, and gross counts keep the bookings that the closure "
-         "cancelled; its correlations from 30 days on are negative.")                     # docs/queries.md 112-114
-NOT_CAUSES = "These are correlations, not causes."                                         # docs/queries.md 358
-ORDER_TIMES = ("Order times exist in the FY2018-FY2025 files only, and YELL has camping stays from FY2021 on.")  # 159-160
-CONCENTRATION = ("The data show the concentration, not its cause: release rules are not in the warehouse.")    # 159
+         "cancelled; its correlations from 30 days on are negative.")                     # docs/queries.md 113-115
+NOT_CAUSES = "These are correlations, not causes."                                         # docs/queries.md 359
+ORDER_TIMES = ("Order times exist in the FY2018-FY2025 files only, and YELL has camping stays from FY2021 on.")  # 160-161
+CONCENTRATION = ("The data show the concentration, not its cause: release rules are not in the warehouse.")    # 160
 SITE_NIGHTS = ("Site-nights count Recreation.gov reservations only, and the warehouse has no campsite capacity.")
 AFTER_MONTH = ("search_index is scaled within each park, so it is compared within a park only. Site-nights and "
-               "same-month news are known only after the month and are there for contrast.")  # docs/queries.md 312
+               "same-month news are known only after the month and are there for contrast.")  # docs/queries.md 313-314
 NEWS_MEASURE = ("News here is the URL-rule count, which is below the precision bar (Q06); a noisy measure pulls "
-                "correlations toward 0.")                                                 # docs/queries.md 308-309
+                "correlations toward 0.")                                                 # docs/queries.md 309-310
 YELL_NEWS = ("In YELL, last month's news adds 0.179 of R² through a negative correlation (-0.417) over 43 months "
              "that include the June 2022 flood; without the five flood months news adds 0.010 "
-             "(check_queries.py extras).")                                                # docs/queries.md 305-307
+             "(check_queries.py extras).")                                                # docs/queries.md 306-308
 CITATION = ("Data sources: news data from the GDELT Project (https://www.gdeltproject.org/). Reservation data from "
             "the Recreation Information Database (RIDB), Recreation.gov. Search interest from Google Trends "
-            "(https://www.google.com/trends).")                                           # README.md 45-46
+            "(https://www.google.com/trends).")                                           # README.md Acknowledgments
 
 TITLE_LINES = [
     "# National Park demand signals",
@@ -382,7 +382,7 @@ TITLE_LINES = [
     "Yosemite (YOSE), Grand Canyon (GRCA), Zion (ZION) and Great Smoky Mountains (GRSM)? 5 parks x 132 months "
     "(2015-01 to 2025-12) = 660 park-months, from a star schema in Databricks.",
     "",
-    # README.md 6-8, 28; docs/week8/a2_part2_result.md 11-20; docs/week8/news_test_result.md 11-20
+    # README.md title block (the answer); docs/week8/a2_part2_result.md 11-20; docs/week8/news_test_result.md 11-20
     "**Answer.** Held out over 21 months (2024-01 to 2025-09), camping reservations on the books at day 1 lowered "
     "the forecast error in 3 of 5 parks, the minimum the proposal set; news coverage of the month before lowered it "
     "in 2 of 5, a descriptive result.",
@@ -425,7 +425,7 @@ CONCLUSION_LINES = [
     "September.",
 ]
 
-# Page 2 (docs/queries.md 93-95: the sample of Q02; 287: Q07 uses the same sample; 122; 358)
+# Page 2 (docs/queries.md 94-96: the sample of Q02; 288: Q07 uses the same sample; 123; 359)
 IN_SAMPLE_LINES = [
     "## In-sample: bookings, news and visits",
     "",
@@ -452,8 +452,9 @@ RUSH_LINES = [
 ]
 HOUR_READ = ["### How to read", "", "- " + ORDER_TIMES, "- " + GROSS, "- " + CONCENTRATION]
 
-# Page 4: README.md 69-75 (the pipeline diagram), 153-155 (notebooks 10-12) and 116-118 (GDELT scan);
-# docs/star_schema.md 410-415 (fact_news_match, fact_gkg_file); README.md 27 (URL-rule precision)
+# Page 4: README.md Architecture (the pipeline diagram); docs/pipeline.md Databricks lakehouse (notebooks 10-12)
+# and GDELT scan; docs/star_schema.md 411-416 (fact_news_match, fact_gkg_file); README.md Week 8 tests (URL-rule
+# precision)
 PIPELINE_LINES = [
     "## Lakehouse: scale and grain",
     "",
