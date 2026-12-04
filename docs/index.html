@@ -3,230 +3,463 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>National Park demand signals: a demo</title>
-<meta name="description" content="Do camping reservations and news coverage help anticipate monthly visits to five US National Parks? An interactive summary of a Databricks lakehouse project.">
+<title>National Park demand signals</title>
+<meta name="description" content="Do camping reservations and news coverage help anticipate monthly visits to five US National Parks? The results of a Databricks lakehouse project.">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#ffffff">
+<meta property="og:title" content="National Park demand signals">
+<meta property="og:description" content="Do camping reservations and news coverage help anticipate monthly visits to five US National Parks? The results of a Databricks lakehouse project.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%23257de0'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
 <style>
 :root {
   color-scheme: light;
-  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666; --grid: #e7e7e7; --axis: #c2c2c2;
-  --border: rgba(11,11,11,0.10); --accent: #257de0; --accent-wash: #e8f1fc; --base: #8a8a8a;
+  --page: #f9f9f9; --surface: #ffffff; --track: #f1f1f1; --hover: #f5f5f5;
+  --ink: #191919; --ink-2: #666666; --hair: #e7e7e7; --axis: #c2c2c2;
+  --border: rgba(11,11,11,.10); --border-strong: rgba(11,11,11,.16);
+  --accent: #257de0; --accent-ink: #1b64be; --accent-wash: #e8f1fc;
+  --base: #8a8a8a; --context: #c2c2c2; --good-ink: #006c10;
   --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --fs-hero: clamp(64px, 8vw, 88px); --fs-h1: clamp(32px, 4.4vw, 46px); --fs-h2: 26px;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --s8: 72px;
+  --r-sm: 6px; --r-md: 10px; --r-lg: 14px; --r-pill: 999px;
+  --shadow-card: 0 1px 2px rgba(11,11,11,.04);
+  --shadow-raised: 0 1px 2px rgba(11,11,11,.12), 0 0 0 1px rgba(11,11,11,.06);
+  --maxw: 1120px; --gutter: 24px; --nav-h: 52px;
 }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.55 var(--font); }
-a { color: #1b64be; }
-code { font-size: 0.92em; background: #f1f1f1; padding: 0 4px; border-radius: 4px; }
-.wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
-header { background: var(--surface); border-bottom: 1px solid var(--border); }
-header .wrap { padding-top: 28px; padding-bottom: 24px; }
-.eyebrow { color: var(--ink-2); font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase; margin: 0 0 6px; }
-h1 { font-size: 30px; line-height: 1.2; margin: 0 0 10px; }
-h2 { font-size: 22px; margin: 0 0 6px; }
-h3 { font-size: 16px; margin: 0 0 6px; }
-.lede { max-width: 820px; color: var(--ink); margin: 0 0 14px; }
-.links { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.links a { display: inline-block; padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px;
-  text-decoration: none; color: var(--ink); background: var(--surface); font-size: 14px; }
-.links a:hover { background: var(--accent-wash); }
-section { padding: 32px 0 8px; }
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin: 14px 0; }
-.sub { color: var(--ink-2); margin: 0 0 12px; max-width: 860px; }
-.hero { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 24px; align-items: center; }
-.hero-figure { font-size: 64px; font-weight: 600; line-height: 1; }
-.hero-label { color: var(--ink-2); margin-top: 8px; }
-.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-.tile { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
-.tile .value { font-size: 26px; font-weight: 600; line-height: 1.2; }
-.tile .label { color: var(--ink-2); font-size: 13.5px; margin-top: 4px; }
-.chart-title { font-weight: 600; margin: 0 0 2px; }
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 400 15px/1.6 var(--font); }
+.wrap { max-width: var(--maxw); margin: 0 auto; padding-inline: var(--gutter); }
+h1, h2, h3 { text-wrap: balance; }
+a { color: var(--accent-ink); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+p { margin: 0; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.skip { position: absolute; left: -9999px; top: 8px; z-index: 2000; background: var(--surface); padding: 8px 12px; border-radius: var(--r-md); }
+.skip:focus { left: 8px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* top bar */
+.topnav { position: sticky; top: 0; z-index: 1100; height: var(--nav-h); background: rgba(255,255,255,.94);
+  backdrop-filter: saturate(1.4) blur(8px); border-bottom: 1px solid var(--hair); }
+.topnav .wrap { height: 100%; display: flex; align-items: center; gap: var(--s5); }
+.brand { margin-right: auto; display: inline-flex; align-items: center; gap: var(--s2); font-size: 14px; font-weight: 600;
+  color: var(--ink); text-decoration: none; white-space: nowrap; }
+.brand-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-wash); }
+.topnav nav { display: flex; gap: var(--s5); }
+.topnav nav a { position: relative; padding: 15px 0; font-size: 14px; color: var(--ink-2); text-decoration: none; }
+.topnav nav a:hover, .topnav nav a[aria-current="true"] { color: var(--ink); }
+.topnav nav a[aria-current="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px;
+  border-radius: 2px; background: var(--ink); }
+
+/* buttons */
+.btn { display: inline-flex; align-items: center; gap: var(--s2); height: 40px; padding: 0 18px; border-radius: var(--r-md);
+  font: 600 14px/1 var(--font); text-decoration: none; white-space: nowrap; }
+.btn-primary { background: var(--ink); color: #fff; }
+.btn-primary:hover { background: #333; }
+.btn-ghost { background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.btn-ghost:hover { background: var(--hover); }
+.btn-sm { height: 32px; padding: 0 12px; font-size: 13px; }
+.btn svg { width: 16px; height: 16px; fill: currentColor; }
+
+/* hero */
+.hero-band { background: var(--surface); border-bottom: 1px solid var(--hair); }
+.hero-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: var(--s7); align-items: center;
+  padding-block: var(--s8) var(--s7); }
+.eyebrow { margin-bottom: var(--s3); font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+h1 { margin: 0 0 var(--s4); font-size: var(--fs-h1); line-height: 1.06; font-weight: 700; letter-spacing: -0.028em; }
+.question { font-size: 19px; line-height: 1.5; color: var(--ink); max-width: 44ch; }
+.meta { margin-top: var(--s3); font-size: 13px; color: var(--ink-2); }
+.signals { margin: var(--s5) 0; display: grid; gap: var(--s2); font-size: 14px; max-width: 62ch; }
+.signals div { display: grid; grid-template-columns: 112px 1fr; gap: var(--s3); padding-top: var(--s2); border-top: 1px solid var(--hair); }
+.signals dt { font-weight: 600; }
+.signals dd { margin: 0; color: var(--ink-2); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.hero-answer { border-left: 1px solid var(--hair); padding-left: var(--s7); }
+.hero-kicker { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+.hero-figure { margin-top: var(--s2); font-size: var(--fs-hero); font-weight: 600; line-height: .95; letter-spacing: -0.04em; }
+.hero-label { margin-top: var(--s3); font-size: 15px; color: var(--ink-2); max-width: 40ch; text-wrap: balance; }
+.hero-answer-text { margin-top: var(--s5); padding-top: var(--s4); border-top: 1px solid var(--hair); font-size: 14px; line-height: 1.6; }
+
+/* sections and cards */
+main > section { padding-top: var(--s8); scroll-margin-top: var(--nav-h); }
+.section-head { margin-bottom: var(--s5); }
+.kicker { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); margin-bottom: var(--s2); }
+h2 { margin: 0; font-size: var(--fs-h2); line-height: 1.2; font-weight: 700; letter-spacing: -0.018em; }
+.section-sub { margin-top: var(--s2); color: var(--ink-2); max-width: 70ch; }
+.stack { display: grid; gap: var(--s4); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-card); padding: var(--s5); min-width: 0; }
+.card-title { margin: 0; font-size: 16px; line-height: 1.35; font-weight: 600; }
+.card-sub { margin-top: var(--s1); font-size: 14px; color: var(--ink-2); max-width: 78ch; }
+.caption { margin-top: var(--s3); font-size: 13px; line-height: 1.55; color: var(--ink-2); max-width: 92ch; }
+.card-foot { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s5); margin: var(--s4) calc(-1 * var(--s5)) calc(-1 * var(--s5));
+  padding: var(--s3) var(--s5); border-top: 1px solid var(--hair); }
+.card-foot details { width: 100%; }
 .chart { width: 100%; }
-.notes { color: var(--ink-2); font-size: 14px; }
-.notes ul { padding-left: 20px; margin: 8px 0 0; }
-.notes p { margin: 8px 0 0; }
-details { margin-top: 10px; font-size: 14px; }
-summary { cursor: pointer; color: #1b64be; }
-.scroll { overflow-x: auto; }
-table { border-collapse: collapse; width: 100%; margin-top: 8px; font-size: 14px; }
-th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; }
-th { color: var(--ink-2); font-weight: 600; }
+.js-plotly-plot .xtick text, .js-plotly-plot .ytick text { font-variant-numeric: tabular-nums; }
+
+/* legends */
+.legend { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: var(--s3) 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--ink-2); }
+.legend li { display: inline-flex; align-items: center; gap: var(--s2); }
+.card > .legend:first-child { margin-top: 0; }
+.key-dot { width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 2px var(--surface); }
+.key-line { width: 18px; height: 2px; border-radius: 1px; }
+.key-band { width: 18px; height: 10px; border-radius: 2px; background: rgba(11,11,11,.05); box-shadow: inset 0 0 0 1px rgba(11,11,11,.06); }
+.k-base { background: var(--base); } .k-accent { background: var(--accent); } .k-context { background: var(--context); }
+.key-line.k-accent { position: relative; }
+.key-line.k-accent::after { content: ""; position: absolute; left: 5px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+
+/* the held-out panels */
+.multiples { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s6); margin-top: var(--s4); }
+figure { margin: 0; min-width: 0; }
+figcaption { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px var(--s3);
+  padding-bottom: var(--s2); margin-bottom: var(--s2); border-bottom: 1px solid var(--hair); font-size: 14px; }
+figcaption strong { font-weight: 600; }
+figcaption span { font-size: 13px; color: var(--ink-2); }
+figcaption span b { color: var(--ink); font-weight: 600; }
+
+/* disclosures and tables */
+summary { display: inline-flex; align-items: center; gap: var(--s2); width: fit-content; cursor: pointer; list-style: none;
+  font-size: 14px; font-weight: 600; color: var(--accent-ink); border-radius: var(--r-sm); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+details[open] > summary::before { transform: rotate(45deg); }
+.table-scroll { margin-top: var(--s3); max-height: 380px; overflow: auto; border: 1px solid var(--hair); border-radius: var(--r-md); }
+table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13.5px; }
+th, td { padding: 8px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--hair); }
+tbody tr:last-child td { border-bottom: 0; }
+thead th { position: sticky; top: 0; z-index: 1; background: var(--surface); color: var(--ink-2); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+tbody tr:hover td { background: var(--hover); }
 td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-tr.sel td { background: var(--accent-wash); }
-.toggle, .filter { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden;
-  background: var(--surface); flex-wrap: wrap; }
-.toggle button, .filter button { font: inherit; font-size: 14px; border: 0; background: transparent; color: var(--ink);
-  padding: 7px 14px; cursor: pointer; border-right: 1px solid var(--border); }
-.toggle button:last-child, .filter button:last-child { border-right: 0; }
-.toggle button[aria-pressed="true"], .filter button[aria-pressed="true"] { background: var(--accent); color: #fff; }
-.toggle button:focus-visible, .filter button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.filter-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 6px 0 4px;
-  position: sticky; top: 0; z-index: 1000; background: var(--page); padding: 10px 0; }
-.filter-row .label { color: var(--ink-2); font-size: 14px; }
-.two { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; align-items: stretch; }
-#map { height: 360px; border-radius: 10px; border: 1px solid var(--border); }
-.park-label { background: var(--surface); border: 1px solid var(--border); box-shadow: none; color: var(--ink);
-  font: 600 12px var(--font); padding: 1px 6px; }
+tr.sel td, td.sel, th.sel { background: var(--accent-wash); }
+tr.sel td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
+th.sel { color: var(--ink); }
+
+/* park picker */
+.filter-row { position: sticky; top: var(--nav-h); z-index: 1050; background: var(--page); padding: var(--s3) 0; margin-bottom: var(--s2);
+  transition: box-shadow .15s ease; }
+.filter-row.stuck { box-shadow: 0 1px 0 var(--hair); }
+.filter-inner { display: flex; align-items: center; gap: var(--s3); }
+.filter-inner .label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.seg { display: inline-flex; gap: 2px; padding: 3px; max-width: 100%; overflow-x: auto; scrollbar-width: none;
+  background: var(--track); border: 1px solid var(--hair); border-radius: var(--r-md); }
+.seg::-webkit-scrollbar { display: none; }
+.seg button { display: inline-flex; align-items: center; gap: var(--s2); height: 32px; padding: 0 14px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--ink-2); font: 400 14px/1 var(--font); white-space: nowrap; cursor: pointer; }
+.seg button:hover { color: var(--ink); background: rgba(11,11,11,.04); }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-raised); }
+.seg button::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--base); }
+.seg button[aria-pressed="true"]::before { background: var(--accent); }
+.seg button:focus-visible { outline-offset: 0; }
+@media (forced-colors: active) {
+  .seg button[aria-pressed="true"] { outline: 2px solid Highlight; }
+  .key-dot, .key-line, .key-band, .seg button::before, tr.sel td, td.sel, th.sel { forced-color-adjust: none; }
+  .park-label.is-selected { outline: 2px solid Highlight; }
+}
+
+/* map and facts */
+.park-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: var(--s4); }
+.card.map-card { padding: 0; overflow: hidden; display: flex; }
+#map { flex: 1; min-height: 400px; background: #eef0f1; font: inherit; }
+#map .leaflet-tile-pane { filter: grayscale(1) brightness(1.03) contrast(.9); }
+#map .leaflet-control-attribution { font-size: 11px; color: var(--ink-2); background: rgba(255,255,255,.92); padding: 1px 6px; border-top-left-radius: 6px; }
+#map .leaflet-control-attribution a { color: var(--accent-ink); }
+.park-label { padding: 2px 9px; border-radius: var(--r-pill); border: 1px solid var(--border); background: var(--surface); color: var(--ink-2);
+  font: 600 12px/1.45 var(--font); box-shadow: 0 1px 2px rgba(11,11,11,.10); cursor: pointer; }
 .park-label::before { display: none; }
-dl.facts { display: grid; grid-template-columns: 1fr; gap: 10px; margin: 10px 0 0; }
-dl.facts dt { color: var(--ink-2); font-size: 13px; }
-dl.facts dd { margin: 0; font-size: 15px; }
-dl.facts dd strong { font-size: 18px; }
-.prose p, .prose li { max-width: 900px; }
-.prose ul { padding-left: 20px; }
-footer { color: var(--ink-2); font-size: 13.5px; padding: 24px 0 40px; }
-footer p { max-width: 900px; }
+.park-label.is-selected { background: var(--ink); border-color: var(--ink); color: #fff; }
+.park-head { display: flex; align-items: center; gap: var(--s2); margin-bottom: var(--s4); }
+.park-head .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--accent-wash); }
+.park-head h3 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+.chip { padding: 2px 8px; border-radius: var(--r-pill); background: var(--track); color: var(--ink-2); font-size: 12px; font-weight: 600; }
+.facts { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--hair); border: 1px solid var(--hair);
+  border-radius: var(--r-md); overflow: hidden; }
+.facts > div { background: var(--surface); padding: var(--s3) var(--s4); display: grid; grid-template-rows: subgrid; grid-row: span 3;
+  row-gap: 2px; align-content: start; }  /* side-by-side cells line up label, value and note */
+.facts > div:first-child { grid-column: 1 / -1; }
+.facts dt { font-size: 12.5px; color: var(--ink-2); }
+.facts dd { margin: 0; font-size: 20px; font-weight: 600; line-height: 1.3; letter-spacing: -0.01em; white-space: nowrap; }
+.facts dd.note { font-size: 12.5px; font-weight: 400; line-height: 1.45; letter-spacing: 0; color: var(--ink-2); white-space: normal; }
+
+/* lakehouse */
+.flow { display: grid; gap: var(--s3); }
+.lane { display: grid; grid-template-columns: 116px 1fr; gap: var(--s3); align-items: start; }
+.lane-label { padding-top: 8px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+.chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.chips.arrows { column-gap: 0; }
+.chips.arrows li + li { margin-left: 26px; }  /* a margin, not a gap: a chip that wraps keeps its arrow beside it */
+.chips li { position: relative; padding: 6px 12px; font-size: 13.5px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-pill); white-space: nowrap; }
+.chips li.strong { background: var(--ink); color: #fff; border-color: var(--ink); }
+.chips.arrows li + li::before { content: ""; position: absolute; left: -20px; top: 50%; width: 13px; height: 1px; background: var(--base); }
+.chips.arrows li + li::after { content: ""; position: absolute; left: -11px; top: calc(50% - 3px); width: 5px; height: 5px; border: solid var(--base);
+  border-width: 1px 1px 0 0; transform: rotate(45deg); }
+.nw { white-space: nowrap; }
+.lane-arrow { font-size: 12.5px; color: var(--ink-2); display: flex; align-items: center; gap: var(--s2); }
+.lane-arrow::before { content: "↓"; color: var(--base); font-size: 14px; }
+.run-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-top: var(--s4); padding-top: var(--s4);
+  border-top: 1px solid var(--hair); font-size: 14px; color: var(--ink-2); }
+.run-line .ok { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #e6f6e9; color: var(--good-ink); font-size: 12px; font-weight: 700; }
+.run-line strong { color: var(--ink); font-weight: 600; }
+.kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1px; background: var(--hair); border: 1px solid var(--hair);
+  border-radius: var(--r-lg); overflow: hidden; box-shadow: var(--shadow-card); }
+.kpi { background: var(--surface); padding: var(--s5) var(--s4) var(--s4); }
+.kpi .label { font-size: 13px; color: var(--ink-2); line-height: 1.4; }
+.kpi .value { margin-top: var(--s2); font-size: 30px; font-weight: 600; line-height: 1.1; letter-spacing: -0.02em; }
+.kpi .exact { margin-top: var(--s1); font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.stars { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4); margin-top: var(--s3); }
+.stars h3 { margin: 0; font-size: 13px; font-weight: 600; }
+.stars h3 span { font-weight: 400; color: var(--ink-2); }
+.stars .table-scroll { max-height: none; margin-top: var(--s2); }
+
+/* footer */
+.site-foot { margin-top: var(--s8); background: var(--surface); border-top: 1px solid var(--hair); font-size: 13px; color: var(--ink-2); }
+.site-foot .wrap { display: grid; gap: var(--s2); padding-block: var(--s5) var(--s6); }
+.site-foot a { color: inherit; text-decoration-color: var(--axis); }
+.site-foot a:hover { color: var(--ink); }
+
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+  .btn, .seg button, .topnav nav a, tbody td, summary::before { transition: background-color .15s ease, color .15s ease, box-shadow .15s ease, transform .15s ease; }
+  details[open] > :not(summary) { animation: reveal .18s ease-out; }
+  @keyframes reveal { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+}
+@media (max-width: 960px) {
+  .kpis { grid-template-columns: 1fr 1fr; }
+  .kpi:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .multiples { grid-template-columns: 1fr; gap: var(--s5); }
+  .park-grid { grid-template-columns: 1fr; }
+  #map { min-height: 340px; }
+}
 @media (max-width: 760px) {
-  .hero, .two { grid-template-columns: 1fr; }
-  .tiles { grid-template-columns: 1fr 1fr; }
-  h1 { font-size: 24px; }
-  .hero-figure { font-size: 52px; }
+  :root { --gutter: 16px; --nav-h: 48px; --fs-h2: 22px; --s8: 56px; }
+  .brand { display: none; }
+  .topnav nav { gap: var(--s4); margin-right: auto; }
+  .hero-grid { grid-template-columns: 1fr; gap: var(--s5); padding-block: var(--s6); }
+  .hero-answer { border-left: 0; padding-left: 0; border-top: 1px solid var(--hair); padding-top: var(--s5); }
+  .question { font-size: 17px; }
+  .signals div { grid-template-columns: 1fr; gap: 0; }
+  .card { padding: var(--s4); border-radius: 12px; }
+  .card-foot { margin: var(--s3) calc(-1 * var(--s4)) calc(-1 * var(--s4)); padding: var(--s3) var(--s4); }
+  .park-grid, .stars { grid-template-columns: 1fr; }
+  .filter-inner .label { display: none; }
+  #map { min-height: 280px; }
+  .park-label:not(.is-selected) { visibility: hidden; }  /* the picker names every park; the map labels only the selected one */
+  .lane { grid-template-columns: 1fr; gap: var(--s2); }
+  .lane-label { padding-top: 0; }
+  .chips.arrows li + li { margin-left: 0; }
+  .chips li { white-space: normal; }
+  .chips.arrows { flex-direction: column; align-items: flex-start; gap: 18px; }
+  .chips.arrows li + li::before { left: 22px; top: -15px; width: 1px; height: 12px; }
+  .chips.arrows li + li::after { left: 19.5px; top: -8px; transform: rotate(135deg); }
+  table { font-size: 13px; }
+  th, td { padding: 7px 10px; }
+}
+@media (max-width: 520px) {
+  .facts { grid-template-columns: 1fr; }
+  .facts dd:not(.note) { font-size: 18px; }
 }
 </style>
 </head>
 <body>
-<header>
-  <div class="wrap">
-    <p class="eyebrow">Data engineering final project · Databricks lakehouse</p>
-    <h1>National Park demand signals</h1>
-    <div class="lede"><p><strong>Problem.</strong> Park managers need staffing and shuttle plans, and businesses near the parks need capacity plans. The National Park Service (NPS) counts the visits they plan for as one total per park and month, known only after the month. This project asks whether two signals known when a month starts help explain or anticipate that month's visits to Yellowstone (YELL), Yosemite (YOSE), Grand Canyon (GRCA), Zion (ZION) and Great Smoky Mountains (GRSM):</p>
-<ul><li><strong>Reservations:</strong> the camping reservations on the books at 00:00 UTC on day 1 of the month, from Recreation.gov.</li><li><strong>News:</strong> the park's news coverage in the month before, from the GDELT Project.</li></ul>
-<p>Each signal is tested against a seasonality-only forecast of NPS recreation visits for 2015–2025, 5 parks × 132 months = 660 park-months, in tests whose rules were committed before they ran. The plan is in <a href="https://github.com/vacucity/Tourism/blob/main/docs/Project_proposal.pdf"><code>docs/Project_proposal.pdf</code></a>.</p></div>
-    <ul class="links">
-      <li><a href="https://github.com/vacucity/Tourism">Repository on GitHub</a></li>
-      <li><a href="https://github.com/vacucity/Tourism#architecture">Architecture</a></li>
-      <li><a href="https://github.com/vacucity/Tourism/blob/main/docs/queries.md">The eight queries</a></li>
-      <li><a href="https://github.com/vacucity/Tourism/tree/main/databricks/dashboard">The AI/BI dashboard as code</a></li>
-    </ul>
+<a class="skip" href="#answer">Skip to the results</a>
+<div class="topnav"><div class="wrap">
+  <a class="brand" href="#top"><span class="brand-dot" aria-hidden="true"></span><span class="brand-text">National Park demand signals</span></a>
+  <nav aria-label="Sections"><a href="#answer">Answer</a><a href="#explore">Explore</a><a href="#lakehouse">Lakehouse</a></nav>
+  <a class="btn btn-ghost btn-sm" href="https://github.com/vacucity/Tourism">GitHub</a>
+</div></div>
+
+<header class="hero-band" id="top">
+  <div class="wrap hero-grid">
+    <div>
+      <p class="eyebrow">Final project · Databricks lakehouse</p>
+      <h1>National Park demand signals</h1>
+      <p class="question">Do camping reservations and news coverage help explain or anticipate monthly visits to five US National Parks?</p>
+      <p class="meta">Grand Canyon · Great Smoky Mountains · Yellowstone · Yosemite · Zion · <span class="nw">2015-01</span> to <span class="nw">2025-12</span> · <span class="nw">660 park-months</span></p>
+      <dl class="signals">
+<div><dt>Reservations</dt><dd>the camping reservations on the books at 00:00 UTC on day 1 of the month, from Recreation.gov.</dd></div>
+<div><dt>News</dt><dd>the park's news coverage in the month before, from the GDELT Project.</dd></div>
+      </dl>
+      <div class="actions">
+        <a class="btn btn-primary" href="https://github.com/vacucity/Tourism"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>Source on GitHub</a>
+        <a class="btn btn-ghost" href="#explore">Explore a park</a>
+      </div>
+    </div>
+    <div class="hero-answer">
+      <p class="hero-kicker">The answer</p>
+      <div class="hero-figure" id="hero-figure"></div>
+      <p class="hero-label">parks where camping bookings at day&nbsp;1 lowered the held-out forecast error</p>
+      <p class="hero-answer-text">Held out over 21 months (<span class="nw">2024-01</span> to <span class="nw">2025-09</span>), camping reservations on the books at day 1 lowered the forecast error in 3 of 5 parks, the minimum the proposal set; news coverage of the month before lowered it in 2 of 5, a descriptive result.</p>
+    </div>
   </div>
 </header>
 
-<main class="wrap">
-<section id="answer" aria-labelledby="answer-h">
-  <h2 id="answer-h">The answer</h2>
-  <div class="card hero">
-    <div>
-      <div class="hero-figure" id="hero-figure"></div>
-      <div class="hero-label">parks where camping reservations on the books at day 1 lowered the held-out forecast error</div>
-    </div>
-    <p style="margin:0">Held out over 21 months (2024-01 to 2025-09), camping reservations on the books at day 1 lowered the forecast error in 3 of 5 parks, the minimum the proposal set; news coverage of the month before lowered it in 2 of 5, a descriptive result.</p>
+<main>
+<section id="answer" class="wrap" aria-labelledby="answer-h">
+  <div class="section-head">
+    <p class="kicker">The test</p>
+    <h2 id="answer-h">Held-out forecast error, park by park</h2>
+    <p class="section-sub">Each park's monthly visits were forecast over 21 held-out months, <span class="nw">2024-01</span> to <span class="nw">2025-09</span>: with the
+    seasonal baseline alone, and with the baseline and one signal. Lower error is better.</p>
   </div>
   <div class="card">
-    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap">
-      <div>
-        <p class="chart-title">Held-out forecast error by park: seasonal baseline B against R, the baseline with a signal</p>
-        <p class="sub" style="margin:0">Pre-registered tests A2 (bookings) and the news test, 21 held-out months; lower is better.</p>
-      </div>
-      <div class="toggle" role="group" aria-label="Signal">
-        <button type="button" data-signal="bookings" aria-pressed="true">Bookings</button>
-        <button type="button" data-signal="news" aria-pressed="false">News</button>
-      </div>
+    <ul class="legend">
+      <li><span class="key-dot k-base"></span>Seasonal baseline</li>
+      <li><span class="key-dot k-accent"></span>Baseline with the signal</li>
+    </ul>
+    <div class="multiples" id="multiples">
+      <figure>
+        <figcaption><strong>Camping bookings at day 1</strong><span id="n-bookings"></span></figcaption>
+        <div id="chart-bookings" class="chart" role="img" aria-label="Held-out error per park, baseline against the baseline with camping bookings"></div>
+      </figure>
+      <figure>
+        <figcaption><strong>News of the month before</strong><span id="n-news"></span></figcaption>
+        <div id="chart-news" class="chart" role="img" aria-label="Held-out error per park, baseline against the baseline with news coverage"></div>
+      </figure>
     </div>
-    <div id="chart-forecast" class="chart" role="img" aria-label="Held-out MAPE per park, baseline against the signal"></div>
-    <div class="notes"><ul><li>Each row joins B's MAPE (grey) to R's (blue) over the 21 held-out months, 2024-01 to 2025-09. R left of B: the signal lowered the error.</li><li>B is the seasonal baseline. R multiplies B by exp(delta x d): d is the signal minus its usual level for the calendar month, and delta is fitted once on the training months.</li><li>Both tests were pre-registered and ran once. The news result is descriptive (2 of 5 parks, 3 needed) and is marked below the 0.90 precision bar.</li><li>YELL's reservation effect is fitted on its 22 complete training months, 2022-03 to 2023-12; 5 of them are the flood months 2022-06 to 2022-10.</li></ul></div>
-    <details><summary>Show the numbers</summary><div class="scroll"><table id="table-forecast"></table></div></details>
-  </div>
-</section>
-
-<section id="lakehouse" aria-labelledby="lake-h">
-  <h2 id="lake-h">The data and the lakehouse</h2>
-  <p class="sub">A full scan of the GDELT news archive and a Recreation.gov booking history, built into two star schemas in
-  Databricks. Landing Volume (00) → Bronze, Silver and Gold (01–03, 05, 07) → monthly star (09) → detail star (10) →
-  eight queries (11) and the AI/BI dashboard (12 checks its datasets). A Databricks Job ran notebooks 00–05, 07 and 09–11
-  as one run of 10 tasks on 2026-12-02, and every task succeeded
-  (<a href="https://github.com/vacucity/Tourism/blob/main/docs/job_runs/run_142632243777053_r0.md">run report</a>).</p>
-  <div class="tiles" id="tiles"></div>
-  <div class="card">
-    <p class="chart-title">The 13 tables of the two stars in Unity Catalog</p>
-    <p class="sub" style="margin:0">The monthly star holds the outcome at the grain the Park Service publishes; the detail
-    star holds each reservation, news match and GKG file.</p>
-    <div class="scroll"><table id="table-stars"></table></div>
-    <details><summary>The grain ladder: each level adds up to the same total</summary><div class="scroll"><table id="table-ladder"></table></div></details>
+    <p class="caption">Error is MAPE, the mean absolute percentage error over the 21 months. Both tests were pre-registered
+    and ran once. Of the three parks where bookings lowered the error, only Zion's effect is more than twice its standard
+    error. The news result is descriptive (2 of 5 parks, 3 needed) and is marked below the 0.90 precision bar: the
+    news matching rule's precision is P = 0.5022.</p>
+    <div class="card-foot"><details><summary>Show the numbers</summary><div class="table-scroll" tabindex="0" role="region"><table id="table-forecast"></table></div></details></div>
   </div>
 </section>
 
 <section id="explore" aria-labelledby="explore-h">
-  <h2 id="explore-h">Explore a park</h2>
-  <div class="filter-row">
-    <span class="label" id="park-filter-label">Park</span>
-    <div class="filter" role="group" aria-labelledby="park-filter-label" id="park-filter"></div>
+  <div class="wrap section-head">
+    <p class="kicker">Explore</p>
+    <h2 id="explore-h">One park at a time</h2>
+    <p class="section-sub">Pick a park with the buttons or on the map; everything below follows it.</p>
   </div>
-  <div class="two">
-    <div class="card" style="margin:8px 0">
-      <div id="map" role="region" aria-label="Map of the five parks; pick a park with the buttons above or on the map"></div>
-    </div>
-    <div class="card" style="margin:8px 0" aria-live="polite">
-      <h3 id="park-name"></h3>
-      <dl class="facts" id="park-facts"></dl>
+  <div class="filter-row" id="filter-row">
+    <div class="wrap filter-inner">
+      <span class="label" id="park-filter-label">Park</span>
+      <div class="seg" role="group" aria-labelledby="park-filter-label" id="park-filter"></div>
     </div>
   </div>
+  <div class="wrap stack">
+    <div class="park-grid">
+      <div class="card map-card"><div id="map" role="region" aria-label="Map of the five parks; pick a park on the map or with the buttons above"></div></div>
+      <div class="card">
+        <div class="park-head"><span class="dot" aria-hidden="true"></span><h3 id="park-name"></h3><span class="chip" id="park-code"></span></div>
+        <dl class="facts" id="park-facts"></dl>
+      </div>
+    </div>
+    <p class="sr-only" id="park-status" aria-live="polite"></p>
 
-  <div class="card">
-    <p class="chart-title" id="title-visits"></p>
-    <p class="sub" style="margin:0">Recreation visits as the National Park Service publishes them, one total per park and month.</p>
-    <div id="chart-visits" class="chart" role="img" aria-label="Monthly recreation visits of the selected park"></div>
-    <details><summary>Show the numbers</summary><div class="scroll"><table id="table-visits"></table></div></details>
-  </div>
+    <div class="card">
+      <h3 class="card-title" id="title-visits"></h3>
+      <p class="card-sub">One total per park and month, as the National Park Service publishes it, <span class="nw">2015-01</span> to
+      <span class="nw">2025-12</span>. Shaded: the closure window, <span class="nw">2020-03</span> to <span class="nw">2020-12</span>, which the test
+      and the correlations below leave out, and the test's 21 held-out months, <span class="nw">2024-01</span> to <span class="nw">2025-09</span>.</p>
+      <div id="chart-visits" class="chart" role="img"></div>
+      <div class="card-foot"><details><summary>Show the numbers</summary><div class="table-scroll" tabindex="0" role="region"><table id="table-visits"></table></div></details></div>
+    </div>
 
-  <div class="card">
-    <p class="chart-title" id="title-rush"></p>
-    <p class="sub" style="margin:0" id="rush-sub"></p>
-    <div id="chart-rush" class="chart" role="img" aria-label="Share of timed camping reservations by order hour"></div>
-    <div class="notes"><ul><li>Order times exist in the FY2018-FY2025 files only, and YELL has camping stays from FY2021 on.</li><li>Counts of reservations are gross: the RIDB files have no cancellation status.</li><li>The data show the concentration, not its cause: release rules are not in the warehouse.</li></ul></div>
-    <details><summary>Show the numbers</summary><div class="scroll"><table id="table-rush"></table></div></details>
-  </div>
+    <div class="card">
+      <h3 class="card-title" id="title-rush"></h3>
+      <p class="card-sub" id="rush-sub"></p>
+      <div id="chart-rush" class="chart" role="img"></div>
+      <p class="caption">Order times exist in the FY2018–FY2025 files only, and Yellowstone has camping stays from FY2021 on.</p>
+      <div class="card-foot"><details><summary>Show the numbers</summary><div class="table-scroll" tabindex="0" role="region"><table id="table-rush"></table></div></details></div>
+    </div>
 
-  <div class="card">
-    <p class="chart-title" id="title-lead"></p>
-    <p class="sub" style="margin:0">Correlations with visits once seasonality is removed, over the complete months without the 2020-03..2020-12 closure window that A2 left out: 110 months per park, 43 for YELL (2022-03..2025-09). This is in-sample and descriptive; A2 is the held-out test. These are correlations, not causes.</p>
-    <div id="chart-lead" class="chart" role="img" aria-label="In-sample correlation by days before day 1"></div>
-    <div class="notes"><ul><li>Each point is one park at one cut-off: r between the camping reservations on the books N days before day 1 of a month and that month's visits, both taken against the park's usual value for the calendar month.</li><li>For 110 independent months, |r| below about 0.19 cannot be told from 0 (about 0.30 for 43).</li><li>YELL's 43 months include the June 2022 flood closure, and gross counts keep the bookings that the closure cancelled; its correlations from 30 days on are negative.</li></ul></div>
-    <details><summary>Show the numbers</summary><div class="scroll"><table id="table-lead"></table></div></details>
-  </div>
-
-  <div class="card">
-    <p class="chart-title">Signal comparison (query Q07), all parks: r with deseasonalized visits</p>
-    <div class="scroll"><table id="table-signals"></table></div>
-    <div class="notes"><ul><li>search_index is scaled within each park, so it is compared within a park only. Site-nights and same-month news are known only after the month and are there for contrast.</li><li>News here is the URL-rule count, which is below the precision bar (Q06); a noisy measure pulls correlations toward 0.</li><li>In YELL, last month's news adds 0.179 of R² through a negative correlation (-0.417) over 43 months that include the June 2022 flood; without the five flood months news adds 0.010 (check_queries.py extras).</li></ul></div>
+    <div class="card">
+      <h3 class="card-title" id="title-lead"></h3>
+      <p class="card-sub">r between the camping reservations on the books N days before day 1 and that month's visits, both
+      against the park's usual value for the calendar month. In-sample and descriptive; the held-out test is above.
+      These are correlations, not causes.</p>
+      <ul class="legend">
+        <li><span class="key-line k-accent"></span><span id="lead-key"></span></li>
+        <li><span class="key-line k-context"></span>Other parks</li>
+        <li><span class="key-band"></span><span id="lead-band-key"></span></li>
+      </ul>
+      <div id="chart-lead" class="chart" role="img"></div>
+      <p class="caption">Yellowstone's 43 months include the June 2022 flood closure, and gross counts keep the bookings that the closure cancelled; its correlations from 30 days on are negative.</p>
+      <div class="card-foot"><details><summary>Show the numbers</summary><div class="table-scroll" tabindex="0" role="region"><table id="table-lead"></table></div></details></div>
+    </div>
   </div>
 </section>
 
-<section id="conclusions" aria-labelledby="concl-h">
-  <h2 id="concl-h">Findings and conclusions</h2>
-  <div class="card prose"><p>The held-out results come from the pre-registered tests (A2 and the news test), the in-sample results from the queries (<a href="https://github.com/vacucity/Tourism/blob/main/docs/queries.md"><code>docs/queries.md</code></a>).</p>
-<ul><li><strong>Anticipate.</strong> Held out (21 months, 2024-01 to 2025-09, test A2), camping reservations on the books at day 1 lowered the forecast error (MAPE) in GRCA (16.39 to 15.89), YOSE (8.19 to 8.06) and ZION (12.40 to 10.12): 3 of 5 parks, the minimum the proposal set. They raised it in GRSM (12.39 to 13.09) and YELL (16.97 to 21.93). YOSE's margin (0.13) is reversed when any one of 6 of its 21 held-out months is left out of the score (a check made after the run), and GRCA's comes from 2025-07 to 2025-09. Of GRCA, YOSE and ZION, only ZION has a reservation effect (fitted on the training months) more than twice its standard error.</li><li><strong>Explain.</strong> In-sample, camping reservations on the books at day 1 move with deseasonalized visits in ZION (r = 0.489) and GRSM (0.480), weakly in GRCA (0.226); YOSE (0.150) and YELL (0.066) are below the size that can be told from 0. Against the same month a year earlier, ZION's r falls to 0.10, so much of its signal is a level that changed over several years.</li><li><strong>News.</strong> Last month's news adds 0.000 to 0.015 of R² to the reservations, except in YELL (0.179), where it comes from a negative correlation (-0.417) over 43 months that include the June 2022 flood; without the five flood months news adds 0.010 (from <code>tests/check_queries.py extras</code>, not one of the queries). The news forecast test is descriptive (2 of 5 parks, 3 needed), and the URL rule is below the 0.90 precision bar.</li><li><strong>The detail.</strong> 29.60% of Yosemite's timed camping reservations (FY2018–FY2025) were made in one hour of the month: the 15th, 07:00–07:59 Pacific. Yosemite's median camping lead fell from 85 days (FY2019) to 14 (FY2024–FY2025). Zion's reservations of all programs rose 352.4% in FY2020 with shuttle tickets while its visits fell 24.6%: an all-program count moves with program launches. The A2 signal counts camping, the only reservation family found in every file FY2015–FY2025 for GRCA, GRSM, YOSE and ZION.</li><li><strong>For the users.</strong> For a plan made when a month starts, the camping book at day 1 improved the held-out forecast in ZION with an effect more than twice its standard error; in GRCA and YOSE the gains are small, and in GRSM and YELL the seasonal forecast did better. News coverage, as measured here, adds little.</li></ul>
-    <h3 style="margin-top:16px">Limits</h3>
-    <ul><li>These are correlations, not causes.</li><li>Reservation counts are gross: the files have no status and no cancellation date.</li><li>A seasonal baseline with a post-2020 level (secondary check S6) has a lower MAPE than R in GRCA (11.93), YELL (7.92) and ZION (9.19).</li><li>The precision of the news matching rule is P = 0.5022, against the bar 0.90.</li><li>The data are historical batches, one full GDELT scan and one MySQL extract, not a stream.</li><li>Fiscal years run October to September.</li></ul>
+<section id="lakehouse" class="wrap" aria-labelledby="lake-h">
+  <div class="section-head">
+    <p class="kicker">How it was built</p>
+    <h2 id="lake-h">From raw files to two star schemas</h2>
+    <p class="section-sub">Recreation.gov reservations, NPS visits and a full scan of the GDELT news archive, built into a
+    medallion lakehouse and two star schemas in Databricks.</p>
+  </div>
+  <div class="stack">
+    <div class="card">
+      <div class="flow" role="group" aria-label="Pipeline">
+        <div class="lane">
+          <span class="lane-label">On a laptop</span>
+          <ol class="chips">
+            <li>Recreation.gov files → MySQL, the OLTP system of record</li>
+            <li>GDELT news archive, scanned in full</li>
+            <li>NPS, NOAA, OPM and Google Trends feeds</li>
+          </ol>
+        </div>
+        <div class="lane"><span aria-hidden="true"></span><p class="lane-arrow">a watermarked extract, the news matches and counts, and the feed files enter one landing Volume</p></div>
+        <div class="lane">
+          <span class="lane-label">Databricks</span>
+          <ol class="chips arrows">
+            <li>Landing Volume</li><li>Bronze</li><li>Silver</li><li>Gold</li>
+            <li class="strong">2 star schemas · 13 tables</li><li>8 queries · AI/BI dashboard</li>
+          </ol>
+        </div>
+      </div>
+      <p class="run-line"><span class="ok" aria-hidden="true">✓</span><strong>Databricks Job, 2026-12-02:</strong> all 10 tasks
+      succeeded in one run · <a href="https://github.com/vacucity/Tourism/blob/main/docs/job_runs/run_142632243777053_r0.md">run report</a></p>
+    </div>
+    <div class="kpis" id="tiles"></div>
+    <div class="card">
+      <details>
+        <summary>The 13 tables of the two star schemas in Unity Catalog</summary>
+        <p class="card-sub" style="margin-top: var(--s3)">The monthly star holds the outcome at the grain the Park Service
+        publishes; the detail star holds each reservation with a stay start date, each news match and each GKG file.</p>
+        <div class="stars">
+          <div><h3>Monthly star <span id="n-monthly"></span></h3><div class="table-scroll" tabindex="0" role="region"><table id="table-monthly"></table></div></div>
+          <div><h3>Detail star <span id="n-detail"></span></h3><div class="table-scroll" tabindex="0" role="region"><table id="table-detail"></table></div></div>
+        </div>
+      </details>
+    </div>
   </div>
 </section>
 </main>
 
-<footer>
+<footer class="site-foot">
   <div class="wrap">
-    <p>Data sources: news data from the GDELT Project (<a href="https://www.gdeltproject.org/">https://www.gdeltproject.org/</a>). Reservation data from the Recreation Information Database (RIDB), Recreation.gov. Search interest from Google Trends (<a href="https://www.google.com/trends">https://www.google.com/trends</a>). Visits from the National Park Service, weather from NOAA NCEI and federal holidays from the U.S. Office of Personnel Management.</p>
-    <p>This page is built by <a href="https://github.com/vacucity/Tourism/blob/main/src/demo_build.py"><code>src/demo_build.py</code></a> from
-    files committed in the repository: the dashboard datasets as notebook <code>12_dashboard_check</code> ran them on
-    Databricks (<a href="https://github.com/vacucity/Tourism/tree/main/docs/star_runs/dashboard"><code>docs/star_runs/dashboard/</code></a>),
-    and the text of the README. Charts: Plotly.js. Map: Leaflet, with tiles from OpenStreetMap.</p>
+    <p>Data: visits from the National Park Service · reservations from the Recreation Information Database (RIDB),
+    Recreation.gov, shown as aggregates · news from the <a href="https://www.gdeltproject.org/">GDELT Project</a> · search
+    interest from <a href="https://www.google.com/trends">Google Trends</a> · weather from NOAA NCEI · federal holidays
+    from the U.S. Office of Personnel Management.</p>
+    <p>Numbers: the dashboard datasets as they ran on Databricks on 2026-12-03. Charts: Plotly.js · map: Leaflet, tiles
+    © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors ·
+    <a href="https://github.com/vacucity/Tourism">source on GitHub</a></p>
   </div>
 </footer>
 
-<script type="application/json" id="demo-data">{"parks":[{"code":"GRCA","name":"Grand Canyon National Park","short":"Grand Canyon","lat":36.1,"lon":-112.11},{"code":"GRSM","name":"Great Smoky Mountains National Park","short":"Great Smoky Mountains","lat":35.61,"lon":-83.49},{"code":"YELL","name":"Yellowstone National Park","short":"Yellowstone","lat":44.6,"lon":-110.5},{"code":"YOSE","name":"Yosemite National Park","short":"Yosemite","lat":37.84,"lon":-119.54},{"code":"ZION","name":"Zion National Park","short":"Zion","lat":37.3,"lon":-113.03}],"default_park":"YOSE","heft":{"reservations":7537757,"news_matches":636731,"gkg_files":403694,"gkg_files_ok":403565,"gkg_records":735225688,"tb_downloaded":2.89,"tb_decompressed":9.06,"park_days":20090,"visits":329066884},"forecast":[{"park":"GRCA","signal":"bookings","b":16.39,"r":15.89,"saved":0.5,"months":21,"months_r_lower":9,"lowered":1},{"park":"GRSM","signal":"bookings","b":12.39,"r":13.09,"saved":-0.7,"months":21,"months_r_lower":8,"lowered":0},{"park":"YELL","signal":"bookings","b":16.97,"r":21.93,"saved":-4.96,"months":21,"months_r_lower":3,"lowered":0},{"park":"YOSE","signal":"bookings","b":8.19,"r":8.06,"saved":0.13,"months":21,"months_r_lower":11,"lowered":1},{"park":"ZION","signal":"bookings","b":12.4,"r":10.12,"saved":2.28,"months":21,"months_r_lower":15,"lowered":1},{"park":"GRCA","signal":"news","b":16.39,"r":17.54,"saved":-1.15,"months":21,"months_r_lower":12,"lowered":0},{"park":"GRSM","signal":"news","b":12.39,"r":12.78,"saved":-0.39,"months":21,"months_r_lower":8,"lowered":0},{"park":"YELL","signal":"news","b":16.97,"r":17.18,"saved":-0.21,"months":21,"months_r_lower":14,"lowered":0},{"park":"YOSE","signal":"news","b":8.19,"r":8.08,"saved":0.11,"months":21,"months_r_lower":14,"lowered":1},{"park":"ZION","signal":"news","b":12.4,"r":12.31,"saved":0.09,"months":21,"months_r_lower":13,"lowered":1}],"visits":{"GRCA":[["2015-01",191781],["2015-02",224311],["2015-03",437563],["2015-04",486989],["2015-05",541338],["2015-06",614938],["2015-07",714911],["2015-08",793412],["2015-09",525090],["2015-10",444363],["2015-11",273558],["2015-12",272482],["2016-01",189103],["2016-02",214361],["2016-03",504295],["2016-04",464922],["2016-05",588591],["2016-06",700421],["2016-07",839086],["2016-08",743158],["2016-09",578006],["2016-10",517791],["2016-11",333204],["2016-12",296873],["2017-01",217102],["2017-02",239154],["2017-03",502739],["2017-04",590006],["2017-05",606247],["2017-06",726916],["2017-07",837258],["2017-08",745613],["2017-09",571946],["2017-10",529825],["2017-11",349326],["2017-12",338106],["2018-01",257366],["2018-02",265949],["2018-03",503284],["2018-04",549416],["2018-05",637703],["2018-06",673474],["2018-07",799765],["2018-08",744826],["2018-09",615783],["2018-10",555094],["2018-11",408794],["2018-12",369041],["2019-01",225056],["2019-02",213050],["2019-03",451228],["2019-04",562265],["2019-05",618598],["2019-06",643821],["2019-07",756860],["2019-08",700896],["2019-09",578852],["2019-10",551558],["2019-11",347847],["2019-12",324380],["2020-01",246460],["2020-02",252897],["2020-03",276002],["2020-04",0],["2020-05",43397],["2020-06",232267],["2020-07",350003],["2020-08",303900],["2020-09",249010],["2020-10",421568],["2020-11",275764],["2020-12",245830],["2021-01",164922],["2021-02",161428],["2021-03",317054],["2021-04",421232],["2021-05",484442],["2021-06",538530],["2021-07",556766],["2021-08",430684],["2021-09",399321],["2021-10",430734],["2021-11",346971],["2021-12",280593],["2022-01",180094],["2022-02",191984],["2022-03",392273],["2022-04",438576],["2022-05",496238],["2022-06",510239],["2022-07",543760],["2022-08",500265],["2022-09",439611],["2022-10",442697],["2022-11",323112],["2022-12",273252],["2023-01",134361],["2023-02",151395],["2023-03",326916],["2023-04",463305],["2023-05",491137],["2023-06",506448],["2023-07",557321],["2023-08",522994],["2023-09",466960],["2023-10",474360],["2023-11",332145],["2023-12",306363],["2024-01",175848],["2024-02",191721],["2024-03",402019],["2024-04",472467],["2024-05",551570],["2024-06",496170],["2024-07",538554],["2024-08",507709],["2024-09",471930],["2024-10",455042],["2024-11",334942],["2024-12",321191],["2025-01",191862],["2025-02",206935],["2025-03",350351],["2025-04",460907],["2025-05",508642],["2025-06",455209],["2025-07",459269],["2025-08",423811],["2025-09",369315],["2025-10",399670],["2025-11",296325],["2025-12",308357]],"GRSM":[["2015-01",373315],["2015-02",244214],["2015-03",598835],["2015-04",794886],["2015-05",1017955],["2015-06",1307646],["2015-07",1441603],["2015-08",1208882],["2015-09",1096723],["2015-10",1353454],["2015-11",707576],["2015-12",567585],["2016-01",379730],["2016-02",353532],["2016-03",778211],["2016-04",859420],["2016-05",1018224],["2016-06",1364138],["2016-07",1464456],["2016-08",1183778],["2016-09",1165098],["2016-10",1466584],["2016-11",810894],["2016-12",468721],["2017-01",382161],["2017-02",457921],["2017-03",690615],["2017-04",867375],["2017-05",907646],["2017-06",1304711],["2017-07",1492508],["2017-08",1235188],["2017-09",1282168],["2017-10",1336369],["2017-11",817238],["2017-12",564993],["2018-01",320864],["2018-02",399156],["2018-03",689235],["2018-04",820657],["2018-05",985145],["2018-06",1401741],["2018-07",1468273],["2018-08",1195360],["2018-09",1369637],["2018-10",1263665],["2018-11",867110],["2018-12",640357],["2019-01",496743],["2019-02",421770],["2019-03",786305],["2019-04",999259],["2019-05",1096056],["2019-06",1469857],["2019-07",1613133],["2019-08",1411231],["2019-09",1273326],["2019-10",1408013],["2019-11",851419],["2019-12",720631],["2020-01",438509],["2020-02",426839],["2020-03",487535],["2020-04",99371],["2020-05",828792],["2020-06",1535660],["2020-07",1726187],["2020-08",1544254],["2020-09",1400171],["2020-10",1739720],["2020-11",1091098],["2020-12",777584],["2021-01",525801],["2021-02",502459],["2021-03",931060],["2021-04",1169469],["2021-05",1363183],["2021-06",1539247],["2021-07",1730987],["2021-08",1398161],["2021-09",1355599],["2021-10",1633547],["2021-11",1155227],["2021-12",856808],["2022-01",409267],["2022-02",536592],["2022-03",878917],["2022-04",1014878],["2022-05",1227558],["2022-06",1486757],["2022-07",1560696],["2022-08",1266172],["2022-09",1315818],["2022-10",1624908],["2022-11",945444],["2022-12",670626],["2023-01",459626],["2023-02",506742],["2023-03",879991],["2023-04",1026754],["2023-05",1229626],["2023-06",1545906],["2023-07",1609741],["2023-08",1289406],["2023-09",1307865],["2023-10",1704922],["2023-11",975806],["2023-12",761262],["2024-01",407804],["2024-02",472412],["2024-03",872124],["2024-04",951189],["2024-05",1266832],["2024-06",1378182],["2024-07",1385854],["2024-08",1150247],["2024-09",1015889],["2024-10",1510684],["2024-11",1016062],["2024-12",764555],["2025-01",276999],["2025-02",409449],["2025-03",845724],["2025-04",986442],["2025-05",1114160],["2025-06",1336144],["2025-07",1435337],["2025-08",998056],["2025-09",981366],["2025-10",1561683],["2025-11",867677],["2025-12",714902]],"YELL":[["2015-01",28091],["2015-02",34343],["2015-03",22989],["2015-04",46600],["2015-05",386064],["2015-06",780768],["2015-07",980702],["2015-08",854408],["2015-09",680213],["2015-10",252013],["2015-11",11049],["2015-12",20470],["2016-01",30621],["2016-02",36327],["2016-03",22924],["2016-04",59253],["2016-05",444630],["2016-06",838316],["2016-07",995917],["2016-08",841036],["2016-09",701754],["2016-10",242004],["2016-11",24710],["2016-12",19685],["2017-01",29518],["2017-02",32275],["2017-03",23897],["2017-04",45160],["2017-05",419635],["2017-06",803652],["2017-07",962404],["2017-08",916166],["2017-09",640068],["2017-10",211987],["2017-11",10468],["2017-12",21294],["2018-01",29179],["2018-02",34263],["2018-03",22741],["2018-04",37766],["2018-05",446875],["2018-06",810884],["2018-07",940563],["2018-08",813970],["2018-09",724454],["2018-10",218076],["2018-11",13849],["2018-12",22380],["2019-01",33896],["2019-02",31650],["2019-03",28695],["2019-04",48150],["2019-05",434385],["2019-06",781853],["2019-07",936062],["2019-08",820006],["2019-09",693118],["2019-10",171339],["2019-11",15628],["2019-12",25506],["2020-01",25234],["2020-02",41880],["2020-03",32516],["2020-04",0],["2020-05",46219],["2020-06",573205],["2020-07",955645],["2020-08",881829],["2020-09",837114],["2020-10",359889],["2020-11",24132],["2020-12",28643],["2021-01",35338],["2021-02",36897],["2021-03",35611],["2021-04",67508],["2021-05",473799],["2021-06",938845],["2021-07",1080767],["2021-08",921844],["2021-09",882078],["2021-10",316662],["2021-11",33144],["2021-12",37749],["2022-01",46615],["2022-02",47300],["2022-03",35593],["2022-04",80283],["2022-05",523680],["2022-06",525363],["2022-07",596562],["2022-08",582211],["2022-09",567587],["2022-10",236567],["2022-11",17687],["2022-12",30794],["2023-01",45709],["2023-02",45717],["2023-03",30044],["2023-04",69247],["2023-05",454262],["2023-06",847864],["2023-07",969692],["2023-08",846389],["2023-09",838458],["2023-10",299127],["2023-11",20109],["2023-12",34764],["2024-01",42740],["2024-02",49291],["2024-03",32862],["2024-04",71784],["2024-05",522450],["2024-06",914612],["2024-07",992352],["2024-08",868259],["2024-09",852435],["2024-10",346025],["2024-11",21133],["2024-12",30410],["2025-01",40363],["2025-02",44133],["2025-03",33284],["2025-04",78529],["2025-05",566363],["2025-06",928250],["2025-07",975109],["2025-08",881936],["2025-09",839579],["2025-10",313959],["2025-11",26961],["2025-12",34522]],"YOSE":[["2015-01",128318],["2015-02",135316],["2015-03",194667],["2015-04",281328],["2015-05",408121],["2015-06",545231],["2015-07",626009],["2015-08",636936],["2015-09",527402],["2015-10",357223],["2015-11",169425],["2015-12",140241],["2016-01",139780],["2016-02",201601],["2016-03",286990],["2016-04",305092],["2016-05",457309],["2016-06",703614],["2016-07",780728],["2016-08",692450],["2016-09",598428],["2016-10",483232],["2016-11",218998],["2016-12",160646],["2017-01",120025],["2017-02",119421],["2017-03",166793],["2017-04",302553],["2017-05",471844],["2017-06",565702],["2017-07",633351],["2017-08",615892],["2017-09",566279],["2017-10",429827],["2017-11",217927],["2017-12",127276],["2018-01",129432],["2018-02",143321],["2018-03",170681],["2018-04",278349],["2018-05",385670],["2018-06",543690],["2018-07",504230],["2018-08",441867],["2018-09",524387],["2018-10",360776],["2018-11",215854],["2018-12",311179],["2019-01",116746],["2019-02",111665],["2019-03",173610],["2019-04",297207],["2019-05",393004],["2019-06",496625],["2019-07",717462],["2019-08",703153],["2019-09",584664],["2019-10",448939],["2019-11",230598],["2019-12",149188],["2020-01",132742],["2020-02",167778],["2020-03",92324],["2020-04",0],["2020-05",0],["2020-06",236534],["2020-07",501068],["2020-08",375226],["2020-09",258561],["2020-10",249827],["2020-11",136799],["2020-12",117454],["2021-01",67284],["2021-02",128222],["2021-03",159906],["2021-04",257158],["2021-05",348006],["2021-06",429980],["2021-07",509874],["2021-08",432038],["2021-09",356030],["2021-10",284611],["2021-11",185213],["2021-12",129273],["2022-01",137057],["2022-02",170196],["2022-03",192634],["2022-04",285601],["2022-05",380905],["2022-06",470045],["2022-07",396833],["2022-08",518407],["2022-09",424374],["2022-10",381612],["2022-11",178786],["2022-12",131100],["2023-01",107256],["2023-02",107012],["2023-03",25005],["2023-04",205802],["2023-05",322308],["2023-06",487618],["2023-07",580357],["2023-08",593378],["2023-09",559464],["2023-10",488566],["2023-11",252249],["2023-12",168055],["2024-01",127789],["2024-02",121027],["2024-03",147102],["2024-04",234232],["2024-05",409748],["2024-06",566111],["2024-07",574270],["2024-08",547217],["2024-09",537313],["2024-10",462467],["2024-11",230748],["2024-12",163783],["2025-01",135684],["2025-02",120601],["2025-03",155758],["2025-04",297621],["2025-05",454491],["2025-06",584333],["2025-07",616551],["2025-08",594060],["2025-09",487733],["2025-10",445779],["2025-11",234709],["2025-12",151093]],"ZION":[["2015-01",78318],["2015-02",106314],["2015-03",291118],["2015-04",392417],["2015-05",400048],["2015-06",458546],["2015-07",479538],["2015-08",455487],["2015-09",394201],["2015-10",314966],["2015-11",180390],["2015-12",97503],["2016-01",84145],["2016-02",117510],["2016-03",359920],["2016-04",395768],["2016-05",447976],["2016-06",544890],["2016-07",599961],["2016-08",477507],["2016-09",497825],["2016-10",412916],["2016-11",232271],["2016-12",124438],["2017-01",88561],["2017-02",110569],["2017-03",345476],["2017-04",515652],["2017-05",509017],["2017-06",533252],["2017-07",576349],["2017-08",529684],["2017-09",512940],["2017-10",422377],["2017-11",222069],["2017-12",138866],["2018-01",107960],["2018-02",127790],["2018-03",373523],["2018-04",483487],["2018-05",500118],["2018-06",541464],["2018-07",500350],["2018-08",459415],["2018-09",481507],["2018-10",377826],["2018-11",218799],["2018-12",147794],["2019-01",98828],["2019-02",102269],["2019-03",296316],["2019-04",372349],["2019-05",529553],["2019-06",594896],["2019-07",629802],["2019-08",535322],["2019-09",497443],["2019-10",429604],["2019-11",230180],["2019-12",171706],["2020-01",126994],["2020-02",133718],["2020-03",207400],["2020-04",40396],["2020-05",178194],["2020-06",377425],["2020-07",449518],["2020-08",450183],["2020-09",520987],["2020-10",559342],["2020-11",319853],["2020-12",227244],["2021-01",172747],["2021-02",160232],["2021-03",429455],["2021-04",469775],["2021-05",610301],["2021-06",675799],["2021-07",581496],["2021-08",466928],["2021-09",483180],["2021-10",469379],["2021-11",308560],["2021-12",211983],["2022-01",139827],["2022-02",168499],["2022-03",446308],["2022-04",491625],["2022-05",539172],["2022-06",569975],["2022-07",548636],["2022-08",437134],["2022-09",423654],["2022-10",459697],["2022-11",291044],["2022-12",176846],["2023-01",114117],["2023-02",130478],["2023-03",336226],["2023-04",450819],["2023-05",514283],["2023-06",564036],["2023-07",561026],["2023-08",458449],["2023-09",491799],["2023-10",504584],["2023-11",284978],["2023-12",212443],["2024-01",120910],["2024-02",144218],["2024-03",417071],["2024-04",473570],["2024-05",589505],["2024-06",613552],["2024-07",546452],["2024-08",470995],["2024-09",506117],["2024-10",517501],["2024-11",311297],["2024-12",235404],["2025-01",149768],["2025-02",162438],["2025-03",425780],["2025-04",538541],["2025-05",589279],["2025-06",585040],["2025-07",529798],["2025-08",476657],["2025-09",475492],["2025-10",504122],["2025-11",310439],["2025-12",237171]]},"hours":{"GRCA":[[0.99,4871],[0.81,3948],[0.75,3674],[0.8,3942],[0.99,4850],[1.46,7156],[2.42,11844],[8.12,39823],[6.86,33640],[6.7,32845],[6.37,31242],[6.41,31415],[6.56,32155],[6.6,32372],[6.24,30587],[5.86,28746],[5.63,27594],[5.17,25333],[4.81,23604],[4.68,22932],[4.34,21298],[3.52,17246],[2.42,11847],[1.52,7458]],"GRSM":[[0.25,1235],[0.19,946],[0.27,1342],[0.6,2996],[1.39,6921],[2.93,14567],[4.9,24322],[10.08,50038],[7.0,34772],[6.79,33703],[6.69,33194],[6.7,33265],[6.63,32932],[6.61,32820],[5.92,29409],[5.34,26502],[5.25,26059],[5.77,28633],[5.82,28908],[4.86,24134],[3.12,15501],[1.68,8319],[0.8,3967],[0.41,2045]],"YELL":[[0.71,625],[0.5,441],[0.48,422],[0.5,436],[0.75,653],[1.34,1174],[2.57,2246],[22.6,19777],[6.31,5524],[5.81,5085],[5.34,4670],[5.34,4675],[5.13,4488],[4.99,4365],[4.78,4188],[4.5,3938],[4.34,3801],[4.25,3723],[4.51,3950],[4.43,3876],[3.93,3436],[3.33,2914],[2.22,1947],[1.34,1172]],"YOSE":[[0.96,8293],[0.54,4656],[0.38,3315],[0.34,2966],[0.39,3333],[0.57,4915],[1.22,10555],[36.97,319220],[5.61,48443],[4.87,42056],[4.79,41366],[4.43,38241],[4.17,36021],[4.14,35731],[3.81,32895],[4.11,35515],[4.72,40777],[3.1,26763],[2.79,24094],[2.71,23364],[2.81,24271],[2.76,23818],[2.27,19605],[1.54,13329]],"ZION":[[0.92,3475],[0.59,2232],[0.48,1818],[0.52,1964],[0.75,2847],[1.22,4624],[2.24,8518],[21.4,81193],[6.28,23834],[6.08,23086],[5.91,22407],[5.66,21495],[5.43,20613],[5.2,19741],[4.92,18663],[4.81,18246],[4.37,16591],[4.14,15721],[4.06,15418],[3.97,15068],[3.89,14762],[3.28,12442],[2.35,8898],[1.53,5789]]},"rush":{"GRCA":{"timed":490422,"hour":7,"hour_pct":8.12,"cell_day":15,"cell_hour":7,"cell_pct":0.41,"median_busiest":181.0,"median_other":39.0},"GRSM":{"timed":496530,"hour":7,"hour_pct":10.08,"cell_day":1,"cell_hour":7,"cell_pct":0.4,"median_busiest":91.0,"median_other":23.0},"YELL":{"timed":87526,"hour":7,"hour_pct":22.6,"cell_day":24,"cell_hour":7,"cell_pct":5.06,"median_busiest":90.0,"median_other":30.0},"YOSE":{"timed":863542,"hour":7,"hour_pct":36.97,"cell_day":15,"cell_hour":7,"cell_pct":29.6,"median_busiest":131.0,"median_other":8.0},"ZION":{"timed":379445,"hour":7,"hour_pct":21.4,"cell_day":1,"cell_hour":7,"cell_pct":0.88,"median_busiest":15.0,"median_other":24.0}},"lead":{"GRCA":[[0,0.226,1.0,110],[30,0.345,0.715,110],[60,0.332,0.536,110],[90,0.285,0.403,110],[120,0.197,0.283,110],[150,0.084,0.178,110]],"GRSM":[[0,0.48,1.0,110],[30,0.438,0.635,110],[60,0.39,0.464,110],[90,0.353,0.356,110],[120,0.317,0.269,110],[150,0.285,0.183,110]],"YELL":[[0,0.066,1.0,43],[30,-0.573,0.68,43],[60,-0.706,0.587,43],[90,-0.722,0.507,43],[120,-0.556,0.386,43],[150,-0.49,0.244,43]],"YOSE":[[0,0.15,1.0,110],[30,0.149,0.767,110],[60,0.13,0.681,110],[90,0.099,0.596,110],[120,0.054,0.271,110],[150,0.021,0.009,110]],"ZION":[[0,0.489,1.0,110],[30,0.51,0.714,110],[60,0.482,0.625,110],[90,0.464,0.552,110],[120,0.421,0.462,110],[150,0.379,0.328,110]]},"signals":{"GRCA":{"months":110,"corr_bookings_day1":0.226,"corr_news_prev_month":-0.029,"corr_search_prev_month":0.195,"corr_site_nights_same_month":-0.105,"corr_news_same_month":-0.05,"r2_bookings":0.051,"r2_added_by_news":0.0},"GRSM":{"months":110,"corr_bookings_day1":0.48,"corr_news_prev_month":-0.051,"corr_search_prev_month":-0.216,"corr_site_nights_same_month":0.531,"corr_news_same_month":-0.25,"r2_bookings":0.23,"r2_added_by_news":0.0},"YELL":{"months":43,"corr_bookings_day1":0.066,"corr_news_prev_month":-0.417,"corr_search_prev_month":-0.217,"corr_site_nights_same_month":0.218,"corr_news_same_month":-0.496,"r2_bookings":0.004,"r2_added_by_news":0.179},"YOSE":{"months":110,"corr_bookings_day1":0.15,"corr_news_prev_month":-0.056,"corr_search_prev_month":0.211,"corr_site_nights_same_month":0.181,"corr_news_same_month":-0.178,"r2_bookings":0.023,"r2_added_by_news":0.002},"ZION":{"months":110,"corr_bookings_day1":0.489,"corr_news_prev_month":-0.151,"corr_search_prev_month":0.338,"corr_site_nights_same_month":0.444,"corr_news_same_month":-0.006,"r2_bookings":0.239,"r2_added_by_news":0.015}},"tables":[{"star":"monthly","table":"dim_park","grain":"park","rows":5},{"star":"monthly","table":"dim_month","grain":"month","rows":132},{"star":"monthly","table":"fact_park_month","grain":"park x month","rows":660},{"star":"monthly","table":"fact_park_month_reservations","grain":"park x month","rows":660},{"star":"monthly","table":"fact_month_gkg","grain":"month, no park","rows":132},{"star":"monthly","table":"fact_park_month_news","grain":"park x month","rows":660},{"star":"detail","table":"dim_date","grain":"day","rows":4748},{"star":"detail","table":"dim_time_of_day","grain":"15-minute UTC slot","rows":96},{"star":"detail","table":"dim_facility","grain":"facility","rows":90},{"star":"detail","table":"fact_reservation","grain":"reservation (row level, count only)","rows":7537757},{"star":"detail","table":"fact_news_match","grain":"record x URL x park","rows":636731},{"star":"detail","table":"fact_gkg_file","grain":"15-minute GKG file","rows":403694},{"star":"detail","table":"fact_park_day","grain":"park x day","rows":20090}],"ladder":[{"measure":"Reservations (stays, all programs)","all":7537757,"tx":7521456,"day":7521456,"month":7521456},{"measure":"News matches (record x URL x park)","all":636731,"tx":612919,"day":612919,"month":612919},{"measure":"GDELT GKG records (day level = files summed by UTC day)","all":735225688,"tx":703098249,"day":703098249,"month":703098249}]}</script>
+<script type="application/json" id="demo-data">{"parks":[{"code":"GRCA","name":"Grand Canyon National Park","short":"Grand Canyon","lat":36.1,"lon":-112.11},{"code":"GRSM","name":"Great Smoky Mountains National Park","short":"Great Smoky Mountains","lat":35.61,"lon":-83.49},{"code":"YELL","name":"Yellowstone National Park","short":"Yellowstone","lat":44.6,"lon":-110.5},{"code":"YOSE","name":"Yosemite National Park","short":"Yosemite","lat":37.84,"lon":-119.54},{"code":"ZION","name":"Zion National Park","short":"Zion","lat":37.3,"lon":-113.03}],"default_park":"YOSE","heft":{"reservations":7537757,"news_matches":636731,"gkg_files":403694,"gkg_files_ok":403565,"gkg_records":735225688,"tb_downloaded":2.89,"tb_decompressed":9.06,"park_days":20090,"visits":329066884},"forecast":[{"park":"GRCA","signal":"bookings","b":16.39,"r":15.89,"saved":0.5,"months":21,"lowered":1},{"park":"GRSM","signal":"bookings","b":12.39,"r":13.09,"saved":-0.7,"months":21,"lowered":0},{"park":"YELL","signal":"bookings","b":16.97,"r":21.93,"saved":-4.96,"months":21,"lowered":0},{"park":"YOSE","signal":"bookings","b":8.19,"r":8.06,"saved":0.13,"months":21,"lowered":1},{"park":"ZION","signal":"bookings","b":12.4,"r":10.12,"saved":2.28,"months":21,"lowered":1},{"park":"GRCA","signal":"news","b":16.39,"r":17.54,"saved":-1.15,"months":21,"lowered":0},{"park":"GRSM","signal":"news","b":12.39,"r":12.78,"saved":-0.39,"months":21,"lowered":0},{"park":"YELL","signal":"news","b":16.97,"r":17.18,"saved":-0.21,"months":21,"lowered":0},{"park":"YOSE","signal":"news","b":8.19,"r":8.08,"saved":0.11,"months":21,"lowered":1},{"park":"ZION","signal":"news","b":12.4,"r":12.31,"saved":0.09,"months":21,"lowered":1}],"visits":{"GRCA":[["2015-01",191781],["2015-02",224311],["2015-03",437563],["2015-04",486989],["2015-05",541338],["2015-06",614938],["2015-07",714911],["2015-08",793412],["2015-09",525090],["2015-10",444363],["2015-11",273558],["2015-12",272482],["2016-01",189103],["2016-02",214361],["2016-03",504295],["2016-04",464922],["2016-05",588591],["2016-06",700421],["2016-07",839086],["2016-08",743158],["2016-09",578006],["2016-10",517791],["2016-11",333204],["2016-12",296873],["2017-01",217102],["2017-02",239154],["2017-03",502739],["2017-04",590006],["2017-05",606247],["2017-06",726916],["2017-07",837258],["2017-08",745613],["2017-09",571946],["2017-10",529825],["2017-11",349326],["2017-12",338106],["2018-01",257366],["2018-02",265949],["2018-03",503284],["2018-04",549416],["2018-05",637703],["2018-06",673474],["2018-07",799765],["2018-08",744826],["2018-09",615783],["2018-10",555094],["2018-11",408794],["2018-12",369041],["2019-01",225056],["2019-02",213050],["2019-03",451228],["2019-04",562265],["2019-05",618598],["2019-06",643821],["2019-07",756860],["2019-08",700896],["2019-09",578852],["2019-10",551558],["2019-11",347847],["2019-12",324380],["2020-01",246460],["2020-02",252897],["2020-03",276002],["2020-04",0],["2020-05",43397],["2020-06",232267],["2020-07",350003],["2020-08",303900],["2020-09",249010],["2020-10",421568],["2020-11",275764],["2020-12",245830],["2021-01",164922],["2021-02",161428],["2021-03",317054],["2021-04",421232],["2021-05",484442],["2021-06",538530],["2021-07",556766],["2021-08",430684],["2021-09",399321],["2021-10",430734],["2021-11",346971],["2021-12",280593],["2022-01",180094],["2022-02",191984],["2022-03",392273],["2022-04",438576],["2022-05",496238],["2022-06",510239],["2022-07",543760],["2022-08",500265],["2022-09",439611],["2022-10",442697],["2022-11",323112],["2022-12",273252],["2023-01",134361],["2023-02",151395],["2023-03",326916],["2023-04",463305],["2023-05",491137],["2023-06",506448],["2023-07",557321],["2023-08",522994],["2023-09",466960],["2023-10",474360],["2023-11",332145],["2023-12",306363],["2024-01",175848],["2024-02",191721],["2024-03",402019],["2024-04",472467],["2024-05",551570],["2024-06",496170],["2024-07",538554],["2024-08",507709],["2024-09",471930],["2024-10",455042],["2024-11",334942],["2024-12",321191],["2025-01",191862],["2025-02",206935],["2025-03",350351],["2025-04",460907],["2025-05",508642],["2025-06",455209],["2025-07",459269],["2025-08",423811],["2025-09",369315],["2025-10",399670],["2025-11",296325],["2025-12",308357]],"GRSM":[["2015-01",373315],["2015-02",244214],["2015-03",598835],["2015-04",794886],["2015-05",1017955],["2015-06",1307646],["2015-07",1441603],["2015-08",1208882],["2015-09",1096723],["2015-10",1353454],["2015-11",707576],["2015-12",567585],["2016-01",379730],["2016-02",353532],["2016-03",778211],["2016-04",859420],["2016-05",1018224],["2016-06",1364138],["2016-07",1464456],["2016-08",1183778],["2016-09",1165098],["2016-10",1466584],["2016-11",810894],["2016-12",468721],["2017-01",382161],["2017-02",457921],["2017-03",690615],["2017-04",867375],["2017-05",907646],["2017-06",1304711],["2017-07",1492508],["2017-08",1235188],["2017-09",1282168],["2017-10",1336369],["2017-11",817238],["2017-12",564993],["2018-01",320864],["2018-02",399156],["2018-03",689235],["2018-04",820657],["2018-05",985145],["2018-06",1401741],["2018-07",1468273],["2018-08",1195360],["2018-09",1369637],["2018-10",1263665],["2018-11",867110],["2018-12",640357],["2019-01",496743],["2019-02",421770],["2019-03",786305],["2019-04",999259],["2019-05",1096056],["2019-06",1469857],["2019-07",1613133],["2019-08",1411231],["2019-09",1273326],["2019-10",1408013],["2019-11",851419],["2019-12",720631],["2020-01",438509],["2020-02",426839],["2020-03",487535],["2020-04",99371],["2020-05",828792],["2020-06",1535660],["2020-07",1726187],["2020-08",1544254],["2020-09",1400171],["2020-10",1739720],["2020-11",1091098],["2020-12",777584],["2021-01",525801],["2021-02",502459],["2021-03",931060],["2021-04",1169469],["2021-05",1363183],["2021-06",1539247],["2021-07",1730987],["2021-08",1398161],["2021-09",1355599],["2021-10",1633547],["2021-11",1155227],["2021-12",856808],["2022-01",409267],["2022-02",536592],["2022-03",878917],["2022-04",1014878],["2022-05",1227558],["2022-06",1486757],["2022-07",1560696],["2022-08",1266172],["2022-09",1315818],["2022-10",1624908],["2022-11",945444],["2022-12",670626],["2023-01",459626],["2023-02",506742],["2023-03",879991],["2023-04",1026754],["2023-05",1229626],["2023-06",1545906],["2023-07",1609741],["2023-08",1289406],["2023-09",1307865],["2023-10",1704922],["2023-11",975806],["2023-12",761262],["2024-01",407804],["2024-02",472412],["2024-03",872124],["2024-04",951189],["2024-05",1266832],["2024-06",1378182],["2024-07",1385854],["2024-08",1150247],["2024-09",1015889],["2024-10",1510684],["2024-11",1016062],["2024-12",764555],["2025-01",276999],["2025-02",409449],["2025-03",845724],["2025-04",986442],["2025-05",1114160],["2025-06",1336144],["2025-07",1435337],["2025-08",998056],["2025-09",981366],["2025-10",1561683],["2025-11",867677],["2025-12",714902]],"YELL":[["2015-01",28091],["2015-02",34343],["2015-03",22989],["2015-04",46600],["2015-05",386064],["2015-06",780768],["2015-07",980702],["2015-08",854408],["2015-09",680213],["2015-10",252013],["2015-11",11049],["2015-12",20470],["2016-01",30621],["2016-02",36327],["2016-03",22924],["2016-04",59253],["2016-05",444630],["2016-06",838316],["2016-07",995917],["2016-08",841036],["2016-09",701754],["2016-10",242004],["2016-11",24710],["2016-12",19685],["2017-01",29518],["2017-02",32275],["2017-03",23897],["2017-04",45160],["2017-05",419635],["2017-06",803652],["2017-07",962404],["2017-08",916166],["2017-09",640068],["2017-10",211987],["2017-11",10468],["2017-12",21294],["2018-01",29179],["2018-02",34263],["2018-03",22741],["2018-04",37766],["2018-05",446875],["2018-06",810884],["2018-07",940563],["2018-08",813970],["2018-09",724454],["2018-10",218076],["2018-11",13849],["2018-12",22380],["2019-01",33896],["2019-02",31650],["2019-03",28695],["2019-04",48150],["2019-05",434385],["2019-06",781853],["2019-07",936062],["2019-08",820006],["2019-09",693118],["2019-10",171339],["2019-11",15628],["2019-12",25506],["2020-01",25234],["2020-02",41880],["2020-03",32516],["2020-04",0],["2020-05",46219],["2020-06",573205],["2020-07",955645],["2020-08",881829],["2020-09",837114],["2020-10",359889],["2020-11",24132],["2020-12",28643],["2021-01",35338],["2021-02",36897],["2021-03",35611],["2021-04",67508],["2021-05",473799],["2021-06",938845],["2021-07",1080767],["2021-08",921844],["2021-09",882078],["2021-10",316662],["2021-11",33144],["2021-12",37749],["2022-01",46615],["2022-02",47300],["2022-03",35593],["2022-04",80283],["2022-05",523680],["2022-06",525363],["2022-07",596562],["2022-08",582211],["2022-09",567587],["2022-10",236567],["2022-11",17687],["2022-12",30794],["2023-01",45709],["2023-02",45717],["2023-03",30044],["2023-04",69247],["2023-05",454262],["2023-06",847864],["2023-07",969692],["2023-08",846389],["2023-09",838458],["2023-10",299127],["2023-11",20109],["2023-12",34764],["2024-01",42740],["2024-02",49291],["2024-03",32862],["2024-04",71784],["2024-05",522450],["2024-06",914612],["2024-07",992352],["2024-08",868259],["2024-09",852435],["2024-10",346025],["2024-11",21133],["2024-12",30410],["2025-01",40363],["2025-02",44133],["2025-03",33284],["2025-04",78529],["2025-05",566363],["2025-06",928250],["2025-07",975109],["2025-08",881936],["2025-09",839579],["2025-10",313959],["2025-11",26961],["2025-12",34522]],"YOSE":[["2015-01",128318],["2015-02",135316],["2015-03",194667],["2015-04",281328],["2015-05",408121],["2015-06",545231],["2015-07",626009],["2015-08",636936],["2015-09",527402],["2015-10",357223],["2015-11",169425],["2015-12",140241],["2016-01",139780],["2016-02",201601],["2016-03",286990],["2016-04",305092],["2016-05",457309],["2016-06",703614],["2016-07",780728],["2016-08",692450],["2016-09",598428],["2016-10",483232],["2016-11",218998],["2016-12",160646],["2017-01",120025],["2017-02",119421],["2017-03",166793],["2017-04",302553],["2017-05",471844],["2017-06",565702],["2017-07",633351],["2017-08",615892],["2017-09",566279],["2017-10",429827],["2017-11",217927],["2017-12",127276],["2018-01",129432],["2018-02",143321],["2018-03",170681],["2018-04",278349],["2018-05",385670],["2018-06",543690],["2018-07",504230],["2018-08",441867],["2018-09",524387],["2018-10",360776],["2018-11",215854],["2018-12",311179],["2019-01",116746],["2019-02",111665],["2019-03",173610],["2019-04",297207],["2019-05",393004],["2019-06",496625],["2019-07",717462],["2019-08",703153],["2019-09",584664],["2019-10",448939],["2019-11",230598],["2019-12",149188],["2020-01",132742],["2020-02",167778],["2020-03",92324],["2020-04",0],["2020-05",0],["2020-06",236534],["2020-07",501068],["2020-08",375226],["2020-09",258561],["2020-10",249827],["2020-11",136799],["2020-12",117454],["2021-01",67284],["2021-02",128222],["2021-03",159906],["2021-04",257158],["2021-05",348006],["2021-06",429980],["2021-07",509874],["2021-08",432038],["2021-09",356030],["2021-10",284611],["2021-11",185213],["2021-12",129273],["2022-01",137057],["2022-02",170196],["2022-03",192634],["2022-04",285601],["2022-05",380905],["2022-06",470045],["2022-07",396833],["2022-08",518407],["2022-09",424374],["2022-10",381612],["2022-11",178786],["2022-12",131100],["2023-01",107256],["2023-02",107012],["2023-03",25005],["2023-04",205802],["2023-05",322308],["2023-06",487618],["2023-07",580357],["2023-08",593378],["2023-09",559464],["2023-10",488566],["2023-11",252249],["2023-12",168055],["2024-01",127789],["2024-02",121027],["2024-03",147102],["2024-04",234232],["2024-05",409748],["2024-06",566111],["2024-07",574270],["2024-08",547217],["2024-09",537313],["2024-10",462467],["2024-11",230748],["2024-12",163783],["2025-01",135684],["2025-02",120601],["2025-03",155758],["2025-04",297621],["2025-05",454491],["2025-06",584333],["2025-07",616551],["2025-08",594060],["2025-09",487733],["2025-10",445779],["2025-11",234709],["2025-12",151093]],"ZION":[["2015-01",78318],["2015-02",106314],["2015-03",291118],["2015-04",392417],["2015-05",400048],["2015-06",458546],["2015-07",479538],["2015-08",455487],["2015-09",394201],["2015-10",314966],["2015-11",180390],["2015-12",97503],["2016-01",84145],["2016-02",117510],["2016-03",359920],["2016-04",395768],["2016-05",447976],["2016-06",544890],["2016-07",599961],["2016-08",477507],["2016-09",497825],["2016-10",412916],["2016-11",232271],["2016-12",124438],["2017-01",88561],["2017-02",110569],["2017-03",345476],["2017-04",515652],["2017-05",509017],["2017-06",533252],["2017-07",576349],["2017-08",529684],["2017-09",512940],["2017-10",422377],["2017-11",222069],["2017-12",138866],["2018-01",107960],["2018-02",127790],["2018-03",373523],["2018-04",483487],["2018-05",500118],["2018-06",541464],["2018-07",500350],["2018-08",459415],["2018-09",481507],["2018-10",377826],["2018-11",218799],["2018-12",147794],["2019-01",98828],["2019-02",102269],["2019-03",296316],["2019-04",372349],["2019-05",529553],["2019-06",594896],["2019-07",629802],["2019-08",535322],["2019-09",497443],["2019-10",429604],["2019-11",230180],["2019-12",171706],["2020-01",126994],["2020-02",133718],["2020-03",207400],["2020-04",40396],["2020-05",178194],["2020-06",377425],["2020-07",449518],["2020-08",450183],["2020-09",520987],["2020-10",559342],["2020-11",319853],["2020-12",227244],["2021-01",172747],["2021-02",160232],["2021-03",429455],["2021-04",469775],["2021-05",610301],["2021-06",675799],["2021-07",581496],["2021-08",466928],["2021-09",483180],["2021-10",469379],["2021-11",308560],["2021-12",211983],["2022-01",139827],["2022-02",168499],["2022-03",446308],["2022-04",491625],["2022-05",539172],["2022-06",569975],["2022-07",548636],["2022-08",437134],["2022-09",423654],["2022-10",459697],["2022-11",291044],["2022-12",176846],["2023-01",114117],["2023-02",130478],["2023-03",336226],["2023-04",450819],["2023-05",514283],["2023-06",564036],["2023-07",561026],["2023-08",458449],["2023-09",491799],["2023-10",504584],["2023-11",284978],["2023-12",212443],["2024-01",120910],["2024-02",144218],["2024-03",417071],["2024-04",473570],["2024-05",589505],["2024-06",613552],["2024-07",546452],["2024-08",470995],["2024-09",506117],["2024-10",517501],["2024-11",311297],["2024-12",235404],["2025-01",149768],["2025-02",162438],["2025-03",425780],["2025-04",538541],["2025-05",589279],["2025-06",585040],["2025-07",529798],["2025-08",476657],["2025-09",475492],["2025-10",504122],["2025-11",310439],["2025-12",237171]]},"hours":{"GRCA":[[0.99,4871],[0.81,3948],[0.75,3674],[0.8,3942],[0.99,4850],[1.46,7156],[2.42,11844],[8.12,39823],[6.86,33640],[6.7,32845],[6.37,31242],[6.41,31415],[6.56,32155],[6.6,32372],[6.24,30587],[5.86,28746],[5.63,27594],[5.17,25333],[4.81,23604],[4.68,22932],[4.34,21298],[3.52,17246],[2.42,11847],[1.52,7458]],"GRSM":[[0.25,1235],[0.19,946],[0.27,1342],[0.6,2996],[1.39,6921],[2.93,14567],[4.9,24322],[10.08,50038],[7.0,34772],[6.79,33703],[6.69,33194],[6.7,33265],[6.63,32932],[6.61,32820],[5.92,29409],[5.34,26502],[5.25,26059],[5.77,28633],[5.82,28908],[4.86,24134],[3.12,15501],[1.68,8319],[0.8,3967],[0.41,2045]],"YELL":[[0.71,625],[0.5,441],[0.48,422],[0.5,436],[0.75,653],[1.34,1174],[2.57,2246],[22.6,19777],[6.31,5524],[5.81,5085],[5.34,4670],[5.34,4675],[5.13,4488],[4.99,4365],[4.78,4188],[4.5,3938],[4.34,3801],[4.25,3723],[4.51,3950],[4.43,3876],[3.93,3436],[3.33,2914],[2.22,1947],[1.34,1172]],"YOSE":[[0.96,8293],[0.54,4656],[0.38,3315],[0.34,2966],[0.39,3333],[0.57,4915],[1.22,10555],[36.97,319220],[5.61,48443],[4.87,42056],[4.79,41366],[4.43,38241],[4.17,36021],[4.14,35731],[3.81,32895],[4.11,35515],[4.72,40777],[3.1,26763],[2.79,24094],[2.71,23364],[2.81,24271],[2.76,23818],[2.27,19605],[1.54,13329]],"ZION":[[0.92,3475],[0.59,2232],[0.48,1818],[0.52,1964],[0.75,2847],[1.22,4624],[2.24,8518],[21.4,81193],[6.28,23834],[6.08,23086],[5.91,22407],[5.66,21495],[5.43,20613],[5.2,19741],[4.92,18663],[4.81,18246],[4.37,16591],[4.14,15721],[4.06,15418],[3.97,15068],[3.89,14762],[3.28,12442],[2.35,8898],[1.53,5789]]},"rush":{"GRCA":{"timed":490422,"hour":7,"hour_pct":8.12,"cell_day":15,"cell_hour":7,"cell_pct":0.41,"median_busiest":181.0,"median_other":39.0},"GRSM":{"timed":496530,"hour":7,"hour_pct":10.08,"cell_day":1,"cell_hour":7,"cell_pct":0.4,"median_busiest":91.0,"median_other":23.0},"YELL":{"timed":87526,"hour":7,"hour_pct":22.6,"cell_day":24,"cell_hour":7,"cell_pct":5.06,"median_busiest":90.0,"median_other":30.0},"YOSE":{"timed":863542,"hour":7,"hour_pct":36.97,"cell_day":15,"cell_hour":7,"cell_pct":29.6,"median_busiest":131.0,"median_other":8.0},"ZION":{"timed":379445,"hour":7,"hour_pct":21.4,"cell_day":1,"cell_hour":7,"cell_pct":0.88,"median_busiest":15.0,"median_other":24.0}},"lead":{"GRCA":[[0,0.226],[30,0.345],[60,0.332],[90,0.285],[120,0.197],[150,0.084]],"GRSM":[[0,0.48],[30,0.438],[60,0.39],[90,0.353],[120,0.317],[150,0.285]],"YELL":[[0,0.066],[30,-0.573],[60,-0.706],[90,-0.722],[120,-0.556],[150,-0.49]],"YOSE":[[0,0.15],[30,0.149],[60,0.13],[90,0.099],[120,0.054],[150,0.021]],"ZION":[[0,0.489],[30,0.51],[60,0.482],[90,0.464],[120,0.421],[150,0.379]]},"signals":{"GRCA":{"months":110,"corr_bookings_day1":0.226},"GRSM":{"months":110,"corr_bookings_day1":0.48},"YELL":{"months":43,"corr_bookings_day1":0.066},"YOSE":{"months":110,"corr_bookings_day1":0.15},"ZION":{"months":110,"corr_bookings_day1":0.489}},"tables":[{"star":"monthly","table":"dim_park","grain":"park","rows":5},{"star":"monthly","table":"dim_month","grain":"month","rows":132},{"star":"monthly","table":"fact_park_month","grain":"park × month","rows":660},{"star":"monthly","table":"fact_park_month_reservations","grain":"park × month","rows":660},{"star":"monthly","table":"fact_month_gkg","grain":"month, no park","rows":132},{"star":"monthly","table":"fact_park_month_news","grain":"park × month","rows":660},{"star":"detail","table":"dim_date","grain":"day","rows":4748},{"star":"detail","table":"dim_time_of_day","grain":"15-minute UTC slot","rows":96},{"star":"detail","table":"dim_facility","grain":"facility","rows":90},{"star":"detail","table":"fact_reservation","grain":"reservation (row level, count only)","rows":7537757},{"star":"detail","table":"fact_news_match","grain":"record × URL × park","rows":636731},{"star":"detail","table":"fact_gkg_file","grain":"15-minute GKG file","rows":403694},{"star":"detail","table":"fact_park_day","grain":"park × day","rows":20090}],"small_r":{"110":0.19,"43":0.3}}</script>
 <script src="https://cdn.jsdelivr.net/npm/plotly.js-basic-dist-min@2.35.2/plotly-basic.min.js" integrity="sha384-wQ3lfCxuvLfhHGiSdHF5+e3NZ1zNwEMd8/nII+K7VKChF9llO/OwOcn/aVRkB7az" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
 <script>
 "use strict";
 const D = JSON.parse(document.getElementById("demo-data").textContent);
 const C = { ink: "#191919", ink2: "#666666", grid: "#e7e7e7", axis: "#c2c2c2", surface: "#ffffff",
-            accent: "#257de0", base: "#8a8a8a", context: "#c2c2c2" };
+            accent: "#257de0", wash: "rgba(37,125,224,0.10)", base: "#8a8a8a", context: "#c2c2c2", band: "rgba(11,11,11,0.05)" };
 const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
 const CONFIG = { displayModeBar: false, responsive: true };
 const PARK = Object.fromEntries(D.parks.map(p => [p.code, p]));
+const $ = id => document.getElementById(id);
 const fmt = n => n.toLocaleString("en-US");
-const fixed2 = n => n.toFixed(2);
-let park = D.default_park, signal = "bookings";
+const signed = (x, d) => (x < 0 ? "−" : "") + Math.abs(x).toFixed(d);
+const hh = h => String(h).padStart(2, "0");
+const compact = n => n >= 1e6 ? +(n / 1e6).toFixed(n < 1e7 ? 2 : 1) + "M" : n >= 1e4 ? +(n / 1e3).toFixed(1) + "K" : fmt(n);
+const fc = (code, signal) => D.forecast.find(x => x.park === code && x.signal === signal);
+const smallR = months => D.small_r[String(months)];
+let park = D.default_park;
 
 function axis(extra) {
-  return Object.assign({ gridcolor: C.grid, linecolor: C.axis, showline: true, zeroline: false, ticks: "",
+  return Object.assign({ gridcolor: C.grid, gridwidth: 1, linecolor: C.axis, showline: true, zeroline: false, ticks: "",
                          tickfont: { color: C.ink2, size: 12 }, title: { font: { color: C.ink2, size: 12.5 } },
                          automargin: true, fixedrange: true }, extra);
 }
@@ -234,7 +467,7 @@ function layout(extra) {
   return Object.assign({ font: { family: FONT, size: 13, color: C.ink2 }, paper_bgcolor: C.surface,
                          plot_bgcolor: C.surface, margin: { l: 8, r: 16, t: 8, b: 8 }, showlegend: false,
                          hoverlabel: { bgcolor: C.surface, bordercolor: C.grid, font: { family: FONT, color: C.ink, size: 13 } },
-                         hoverdistance: 30 }, extra);
+                         hoverdistance: 40, spikedistance: -1 }, extra);
 }
 function el(tag, text, cls) {
   const e = document.createElement(tag);
@@ -242,83 +475,71 @@ function el(tag, text, cls) {
   if (cls) e.className = cls;
   return e;
 }
-function fillTable(id, header, body, numeric, selectedRow) {
-  const t = document.getElementById(id);
+function fillTable(id, caption, header, body, numeric, selRow, selCol) {
+  const t = $(id);
   t.replaceChildren();
+  t.appendChild(el("caption", caption, "sr-only"));
+  t.closest(".table-scroll").setAttribute("aria-label", caption);
+  const cls = (i, sel) => [numeric[i] ? "n" : "", sel ? "sel" : ""].filter(Boolean).join(" ");
   const head = el("tr");
-  header.forEach((h, i) => head.appendChild(el("th", h, numeric[i] ? "n" : "")));
+  header.forEach((h, i) => head.appendChild(el("th", h, cls(i, i === selCol))));
   const thead = el("thead"); thead.appendChild(head); t.appendChild(thead);
   const tbody = el("tbody");
   body.forEach((r, j) => {
-    const tr = el("tr", null, selectedRow === j ? "sel" : "");
-    r.forEach((c, i) => tr.appendChild(el("td", c, numeric[i] ? "n" : "")));
+    const tr = el("tr", null, selRow === j ? "sel" : "");
+    r.forEach((c, i) => tr.appendChild(el("td", c, cls(i, i === selCol))));
     tbody.appendChild(tr);
   });
   t.appendChild(tbody);
 }
 
-// ---- the answer
-const forecast = s => D.forecast.filter(f => f.signal === s).sort((a, b) => b.saved - a.saved);
-document.getElementById("hero-figure").textContent = forecast("bookings").filter(f => f.lowered).length + " of 5";
+// ---- the answer: two small multiples, one per signal, the parks in one order
+const ORDER = D.forecast.filter(f => f.signal === "bookings").sort((a, b) => b.saved - a.saved).map(f => f.park);
+const WITH = { bookings: "with bookings", news: "with news" };
+$("hero-figure").textContent = D.forecast.filter(f => f.signal === "bookings" && f.lowered).length + " of 5";
 
-const isNarrow = () => document.getElementById("chart-forecast").clientWidth < 560;
-function drawForecast() {
-  const narrow = isNarrow();  // a narrow screen: park codes, and the differences only in the hover and the table
-  const f = forecast(signal), label = p => narrow ? p : PARK[p].short + " (" + p + ")";
-  const ys = f.map(x => label(x.park));
-  const connX = [], connY = [];
-  f.forEach((x, i) => { connX.push(x.b, x.r, null); connY.push(ys[i], ys[i], null); });
-  const name = signal === "bookings" ? "R, with camping bookings" : "R, with last month's news";
+const isNarrow = () => $("chart-bookings").clientWidth < 420;  // codes, and the differences only in the hover and the table
+function drawPanel(signal, narrow) {
+  const f = ORDER.map(p => fc(p, signal));
+  const ys = ORDER.map(p => narrow ? PARK[p].short.replace("Great Smoky ", "Great Smoky<br>") : PARK[p].short);
+  const cx = [], cy = [];
+  f.forEach((x, i) => { cx.push(x.b, x.r, null); cy.push(ys[i], ys[i], null); });
   const traces = [
-    { x: connX, y: connY, mode: "lines", line: { color: C.context, width: 2 }, hoverinfo: "skip", showlegend: false },
-    { x: f.map(x => x.b), y: ys, mode: "markers", name: "B, seasonal baseline", showlegend: true,
+    { x: cx, y: cy, mode: "lines", line: { color: C.context, width: 2 }, hoverinfo: "skip" },
+    { x: f.map(x => x.b), y: ys, mode: "markers", name: "seasonal baseline",
       marker: { size: 12, color: C.base, line: { color: C.surface, width: 2 } },
-      hovertemplate: "<b>%{x:.2f}</b> MAPE<br>%{y}, baseline B<extra></extra>" },
-    { x: f.map(x => x.r), y: ys, mode: "markers", name: name, showlegend: true,
+      hovertemplate: "<b>%{x:.2f}%</b>  seasonal baseline<extra></extra>" },
+    { x: f.map(x => x.r), y: ys, mode: "markers", name: "baseline " + WITH[signal],
       marker: { size: 12, color: C.accent, line: { color: C.surface, width: 2 } },
-      hovertemplate: "<b>%{x:.2f}</b> MAPE<br>%{y}, " + name + "<extra></extra>" },
+      hovertemplate: "<b>%{x:.2f}%</b>  baseline " + WITH[signal] + "<extra></extra>" },
   ];
-  const notes = f.map((x, i) => ({ x: Math.max(x.b, x.r), y: ys[i], xshift: 12, xanchor: "left", showarrow: false,
-    text: x.saved > 0 ? fixed2(x.saved) + " lower" : x.saved < 0 ? fixed2(-x.saved) + " higher" : "equal",
-    font: { color: C.ink, size: 12.5 } }));
-  Plotly.react("chart-forecast", traces, layout({
-    height: 300, showlegend: true, annotations: narrow ? [] : notes, margin: { l: 8, r: 16, t: narrow ? 56 : 36, b: 8 },
-    legend: { orientation: "h", x: 0, y: narrow ? 1.3 : 1.18, font: { color: C.ink2, size: 12.5 } },
-    xaxis: axis({ range: [0, 26], title: { text: narrow ? "held-out MAPE, %" : "MAPE over the 21 held-out months, %", font: { color: C.ink2, size: 12.5 } } }),
-    yaxis: axis({ autorange: "reversed", showgrid: false, tickfont: { color: C.ink, size: 13 } }),
-  }), CONFIG);
-  const both = D.parks.map(p => {
-    const b = D.forecast.find(x => x.park === p.code && x.signal === "bookings");
-    const n = D.forecast.find(x => x.park === p.code && x.signal === "news");
-    return [label(p.code), fixed2(b.b), fixed2(b.r), fixed2(b.saved), fixed2(n.r), fixed2(n.saved)];
-  });
-  fillTable("table-forecast", ["Park", "B", "R, bookings", "B − R", "R, news", "B − R"], both,
-            [0, 1, 1, 1, 1, 1]);
+  const notes = narrow ? [] : f.map((x, i) => ({ x: Math.max(x.b, x.r), y: ys[i], xshift: 10, xanchor: "left", showarrow: false,
+    text: x.saved > 0 ? x.saved.toFixed(2) + " lower" : x.saved < 0 ? (-x.saved).toFixed(2) + " higher" : "equal",
+    font: { color: x.saved > 0 ? C.ink : C.ink2, size: 12 } }));
+  Plotly.react("chart-" + signal, traces, layout({
+    height: 240, hovermode: "y unified", annotations: notes, margin: { l: 8, r: narrow ? 14 : 84, t: 4, b: 8 },
+    xaxis: axis({ range: [6, 24], dtick: 4, ticksuffix: "%", title: { text: "held-out error (MAPE)", font: { color: C.ink2, size: 12.5 } } }),
+    yaxis: axis({ autorange: "reversed", showgrid: false, showline: false, showspikes: false,
+                  tickfont: { color: C.ink, size: 13 } }) }), CONFIG);
+  const n = f.filter(x => x.lowered).length;
+  const head = $("n-" + signal); head.replaceChildren("lowered the error in ", el("b", n + " of 5"));
 }
-document.querySelectorAll(".toggle button").forEach(b => b.addEventListener("click", () => {
-  signal = b.dataset.signal;
-  document.querySelectorAll(".toggle button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
-  drawForecast();
-}));
-
-// ---- the lakehouse
-const H = D.heft;
-[[H.tb_decompressed.toFixed(2) + " TB", "of the GDELT news archive scanned, decompressed (" + H.tb_downloaded.toFixed(2) + " TB downloaded)"],
- [fmt(H.gkg_records), "GKG records read, in the " + fmt(H.gkg_files_ok) + " files that passed their MD5 check"],
- [fmt(H.news_matches), "park news matches kept, one row per record, URL and park"],
- [fmt(H.reservations), "reservations in fact_reservation, one row each, with a stay start date"],
- [fmt(H.park_days), "park-days in fact_park_day, between the transactions and the months"],
- [fmt(H.visits), "recreation visits, 5 parks × 132 months = 660 park-months"]].forEach(([v, l]) => {
-  const t = el("div", null, "tile"); t.appendChild(el("div", v, "value")); t.appendChild(el("div", l, "label"));
-  document.getElementById("tiles").appendChild(t);
-});
-fillTable("table-stars", ["Table", "Star", "Grain", "Rows"],
-          D.tables.map(t => [t.table, t.star, t.grain, fmt(t.rows)]), [0, 0, 0, 1]);
-fillTable("table-ladder", ["Measure", "All dates", "2015–2025, transactions", "Park × day", "Park × month"],
-          D.ladder.map(r => [r.measure, fmt(r.all), fmt(r.tx), fmt(r.day), fmt(r.month)]), [0, 1, 1, 1, 1]);
+let narrowNow = null;
+function drawForecast() {
+  narrowNow = isNarrow();
+  drawPanel("bookings", narrowNow);
+  drawPanel("news", narrowNow);
+  fillTable("table-forecast", "Held-out forecast error per park (MAPE, %), and its change with each signal",
+            ["Park", "Baseline", "With bookings", "Change", "With news", "Change"],
+            ORDER.map(c => { const b = fc(c, "bookings"), n = fc(c, "news");
+              return [PARK[c].short, b.b.toFixed(2) + "%", b.r.toFixed(2) + "%", signed(-b.saved, 2),
+                      n.r.toFixed(2) + "%", signed(-n.saved, 2)]; }), [0, 1, 1, 1, 1, 1]);
+}
+new ResizeObserver(() => { if (narrowNow !== null && isNarrow() !== narrowNow) drawForecast(); })
+  .observe($("multiples"));
 
 // ---- explore a park
-const filter = document.getElementById("park-filter");
+const filter = $("park-filter");
 D.parks.forEach(p => {
   const b = el("button", p.short); b.type = "button"; b.dataset.park = p.code;
   b.setAttribute("aria-pressed", String(p.code === park));
@@ -326,119 +547,217 @@ D.parks.forEach(p => {
   filter.appendChild(b);
 });
 
-const map = L.map("map", { scrollWheelZoom: false, zoomSnap: 0.25 });
+const map = L.map("map", { zoomControl: false, dragging: false, touchZoom: false, doubleClickZoom: false, scrollWheelZoom: false,
+                           boxZoom: false, keyboard: false, zoomSnap: 0.25 });
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 10,
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map);
+// the view comes first: permanent labels are drawn only on a map that has one
+const PHONE = matchMedia("(max-width: 760px)");  // phones label only the selected park
+const fitParks = () => {
+  const pad = PHONE.matches ? [28, 28] : [56, 72];
+  map.invalidateSize(); map.fitBounds(D.parks.map(p => [p.lat, p.lon]), { padding: pad });
+};
+fitParks();
+new ResizeObserver(fitParks).observe($("map"));
+const SIDE = { YELL: "right", YOSE: "bottom", ZION: "top", GRCA: "bottom", GRSM: "left" };
+const OFFSET = { right: [12, 0], left: [-12, 0], top: [0, -12], bottom: [0, 12] };
+const OFFSET_PARK = { GRCA: [0, 20] };  // clear of the Yosemite label
+// larger invisible hit areas first, so that every visible dot sits above them; a label click reaches its marker
+D.parks.forEach(p => L.circleMarker([p.lat, p.lon], { radius: 14, stroke: false, fillColor: C.surface, fillOpacity: 0 })
+  .on("click", () => selectPark(p.code)).addTo(map));
 const markers = {};
 D.parks.forEach(p => {
-  markers[p.code] = L.circleMarker([p.lat, p.lon], { radius: 9, color: C.surface, weight: 2, fillOpacity: 1,
-                                                     fillColor: C.base })
-    .bindTooltip(p.short, { permanent: true, direction: p.lon > -100 ? "left" : "right",
-                            offset: [p.lon > -100 ? -10 : 10, 0], className: "park-label" })
+  markers[p.code] = L.circleMarker([p.lat, p.lon], { radius: 7, color: C.surface, weight: 2, fillOpacity: 1, fillColor: C.base })
+    .bindTooltip(p.short, { permanent: true, interactive: true, direction: SIDE[p.code],
+                            offset: OFFSET_PARK[p.code] || OFFSET[SIDE[p.code]], className: "park-label" })
     .on("click", () => selectPark(p.code)).addTo(map);
 });
-// Fit the five parks whenever the map's box changes size, also when it had no width at load
-const fitParks = () => { map.invalidateSize(); map.fitBounds(D.parks.map(p => [p.lat, p.lon]), { padding: [40, 60] }); };
-fitParks();
-new ResizeObserver(fitParks).observe(document.getElementById("map"));
 
 function facts(code) {
-  const v = D.visits[code].reduce((s, m) => s + m[1], 0);
-  const b = D.forecast.find(x => x.park === code && x.signal === "bookings");
-  const n = D.forecast.find(x => x.park === code && x.signal === "news");
-  const r = D.rush[code], s = D.signals[code];
-  const word = x => x.saved > 0 ? fixed2(x.saved) + " lower" : fixed2(-x.saved) + " higher";
+  const months = D.visits[code];
+  const v = months.reduce((s, m) => s + m[1], 0);
+  const b = fc(code, "bookings"), n = fc(code, "news"), r = D.rush[code], s = D.signals[code];
+  const lim = smallR(s.months).toFixed(2);
+  const delta = x => x.saved > 0 ? "▼ " + x.saved.toFixed(2) + " points lower" :
+                     x.saved < 0 ? "▲ " + (-x.saved).toFixed(2) + " points higher" : "no change";
   return [
-    ["Recreation visits, 2015–2025", fmt(v)],
-    ["Held-out MAPE, B → R with bookings (test A2)", fixed2(b.b) + " → " + fixed2(b.r) + " (" + word(b) + ")"],
-    ["Held-out MAPE, B → R with news", fixed2(n.b) + " → " + fixed2(n.r) + " (" + word(n) + ")"],
-    ["In-sample r, day-1 book with deseasonalized visits (" + s.months + " months)", s.corr_bookings_day1.toFixed(3)],
-    ["Busiest order hour of timed camping reservations", String(r.hour).padStart(2, "0") + ":00–" +
-      String(r.hour).padStart(2, "0") + ":59 Pacific, " + r.hour_pct.toFixed(2) + "% of " + fmt(r.timed)],
+    ["Recreation visits, " + months[0][0].slice(0, 4) + "–" + months[months.length - 1][0].slice(0, 4), fmt(v),
+     months.length + " monthly totals"],
+    ["Held-out error with bookings", b.b.toFixed(2) + "% → " + b.r.toFixed(2) + "%", delta(b)],
+    ["Held-out error with news", n.b.toFixed(2) + "% → " + n.r.toFixed(2) + "%", delta(n)],
+    ["In-sample r, bookings at day 1, against the usual month", signed(s.corr_bookings_day1, 3),
+     "over " + s.months + " months; " + (Math.abs(s.corr_bookings_day1) < smallR(s.months)
+       ? "too small to tell from 0 (below about " + lim + ")" : "|r| below about " + lim + " cannot be told from 0")],
+    ["Busiest order hour, timed camping", hh(r.hour) + ":00–" + hh(r.hour) + ":59",
+     "Pacific; " + r.hour_pct.toFixed(2) + "% of " + fmt(r.timed) + " reservations"],
   ];
 }
 
+function compactAxis(max) {
+  const raw = max / 4, p = 10 ** Math.floor(Math.log10(raw)), m = raw / p;
+  const step = (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p;
+  const top = Math.ceil(max / step) * step, vals = [];
+  for (let t = 0; t <= top + step / 2; t += step) vals.push(t);
+  const text = vals.map(t => t === 0 ? "0" : top < 1e4 ? fmt(t) : t >= 1e6 ? +(t / 1e6).toFixed(2) + "M" : +(t / 1e3).toFixed(1) + "K");
+  return { tickmode: "array", tickvals: vals, ticktext: text, range: [0, top * 1.02] };
+}
+const BANDS = [{ x0: "2020-03-01", x1: "2021-01-01", label: "closure window, left out of the test and r", short: "closures" },
+               { x0: "2024-01-01", x1: "2025-10-01", label: "21 held-out months", short: "held out" }];
+const visitsNarrow = () => $("chart-visits").clientWidth < 640;
+let visitsNarrowNow = null;
+
+let rushGap = null;
+function rushBargap() {
+  const slot = Math.max(1, $("chart-rush").clientWidth - 64) / 24;
+  return Math.min(0.6, Math.max(0.3, 1 - 22 / slot));  // bars of at most 22px that never fill their slot
+}
+function drawRush() {
+  const p = PARK[park], h = D.hours[park], r = D.rush[park];
+  $("title-rush").textContent = "When " + p.short + "'s timed camping reservations were made";
+  $("rush-sub").textContent = "The busiest hour of the month, day " + r.cell_day + " at " + hh(r.cell_hour) + ":00–" +
+    hh(r.cell_hour) + ":59 Pacific, holds " + r.cell_pct.toFixed(2) + "% of all " + fmt(r.timed) +
+    " timed camping reservations. Reservations made in the busiest hour of the day book a median " + r.median_busiest +
+    " days ahead; in the other hours, " + r.median_other + " days.";
+  $("chart-rush").setAttribute("aria-label", "Share of " + p.short + "'s timed camping reservations by order hour; the numbers are in the table below");
+  const hrs = h.map((_, i) => hh(i) + ":00"), span = i => hh(i) + ":00–" + hh(i) + ":59";
+  const top = h.reduce((m, x, i) => x[0] > h[m][0] ? i : m, 0);
+  const ticks = hrs.filter((_, i) => i % 3 === 0);
+  rushGap = rushBargap();
+  Plotly.react("chart-rush", [{ type: "bar", x: hrs, y: h.map(x => x[0]), customdata: h.map((x, i) => [fmt(x[1]), span(i)]),
+    marker: { color: h.map((_, i) => i === top ? C.accent : C.context) },
+    hovertemplate: "<b>%{y:.2f}%</b>  %{customdata[0]} reservations<br>%{customdata[1]} Pacific<extra></extra>" }],
+    layout({ height: 280, bargap: rushGap, barcornerradius: 4, hovermode: "x", margin: { l: 8, r: 16, t: 20, b: 8 },
+      annotations: [{ x: hrs[top], y: h[top][0], yshift: 4, yanchor: "bottom", showarrow: false,
+                      text: h[top][0].toFixed(2) + "% at " + hrs[top], font: { color: C.ink, size: 12.5 } }],
+      xaxis: axis({ type: "category", showgrid: false, tickvals: ticks,
+                    title: { text: "order hour, Pacific time", font: { color: C.ink2, size: 12.5 } } }),
+      yaxis: axis({ showline: false, ticksuffix: "%", rangemode: "tozero", range: [0, Math.max(...h.map(x => x[0])) * 1.12] }) }),
+    CONFIG);
+  fillTable("table-rush", "Timed camping reservations by order hour, " + p.short, ["Hour, Pacific", "Share", "Reservations"],
+            h.map((x, i) => [span(i), x[0].toFixed(2) + "%", fmt(x[1])]), [0, 1, 1], top);
+}
+new ResizeObserver(() => { if (rushGap !== null && Math.abs(rushBargap() - rushGap) > 0.02) drawRush(); }).observe($("chart-rush"));
+
 function drawPark() {
   const p = PARK[park];
-  document.getElementById("park-name").textContent = p.name + " (" + p.code + ")";
-  const dl = document.getElementById("park-facts"); dl.replaceChildren();
-  facts(park).forEach(([k, v]) => { dl.appendChild(el("dt", k)); const dd = el("dd"); dd.appendChild(el("strong", v)); dl.appendChild(dd); });
+  $("park-name").textContent = p.short;
+  $("park-code").textContent = p.code;
+  const dl = $("park-facts"); dl.replaceChildren();
+  facts(park).forEach(([k, v, s]) => {
+    const g = el("div"); g.append(el("dt", k), el("dd", v), el("dd", s, "note")); dl.appendChild(g);
+  });
   D.parks.forEach(q => {
-    markers[q.code].setStyle({ fillColor: q.code === park ? C.accent : C.base, radius: q.code === park ? 11 : 9 });
-    if (q.code === park) markers[q.code].bringToFront();
+    const sel = q.code === park;
+    markers[q.code].setStyle({ fillColor: sel ? C.accent : C.base, radius: sel ? 10 : 7 });
+    if (sel) markers[q.code].bringToFront();
+    markers[q.code].getTooltip().getElement().classList.toggle("is-selected", sel);
   });
   filter.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.park === park)));
-
-  // monthly visits
-  const v = D.visits[park];
-  document.getElementById("title-visits").textContent = "Monthly recreation visits, " + p.short + ", 2015-01 to 2025-12";
-  Plotly.react("chart-visits", [{ x: v.map(m => m[0] + "-01"), y: v.map(m => m[1]), mode: "lines",
-    line: { color: C.accent, width: 2 }, fill: "tozeroy", fillcolor: "rgba(37,125,224,0.10)",
-    hovertemplate: "<b>%{y:,}</b> visits<br>%{x|%Y-%m}<extra></extra>" }],
-    layout({ height: 280, hovermode: "x",
-      xaxis: axis({ type: "date", showgrid: false, showspikes: true, spikemode: "across", spikethickness: 1,
-                    spikecolor: C.axis, spikedash: "solid", tickformat: "%Y" }),
-      yaxis: axis({ tickformat: "~s", rangemode: "tozero", title: { text: "visits per month", font: { color: C.ink2, size: 12.5 } } }) }),
-    CONFIG);
-  fillTable("table-visits", ["Month", "Visits"], v.map(m => [m[0], fmt(m[1])]), [0, 1]);
-
-  // release rush
-  const h = D.hours[park], r = D.rush[park];
-  document.getElementById("title-rush").textContent =
-    "Share of " + p.short + "'s timed camping reservations by order hour, Pacific time";
-  document.getElementById("rush-sub").textContent = "The busiest hour of the month: day " + r.cell_day + ", " +
-    String(r.cell_hour).padStart(2, "0") + ":00–" + String(r.cell_hour).padStart(2, "0") + ":59, with " +
-    r.cell_pct.toFixed(2) + "% of all " + fmt(r.timed) + ". Median lead time " + r.median_busiest +
-    " days for orders in the busiest hour of the day, " + r.median_other + " days in the other hours.";
-  const hrs = h.map((_, i) => String(i).padStart(2, "0"));
-  const top = h.reduce((m, x, i) => x[0] > h[m][0] ? i : m, 0);
-  Plotly.react("chart-rush", [{ type: "bar", x: hrs, y: h.map(x => x[0]), customdata: h.map(x => x[1]),
-    marker: { color: C.accent }, hovertemplate: "<b>%{y:.2f}%</b><br>%{x}:00–%{x}:59 Pacific, %{customdata:,} reservations<extra></extra>" }],
-    layout({ height: 280, bargap: 0.35, barcornerradius: 4,
-      annotations: [{ x: hrs[top], y: h[top][0], yshift: 4, yanchor: "bottom", showarrow: false,
-                      text: h[top][0].toFixed(2) + "% at " + hrs[top] + ":00", font: { color: C.ink, size: 12.5 } }],
-      xaxis: axis({ type: "category", showgrid: false, tickvals: hrs.filter((_, i) => i % 3 === 0),
-                    title: { text: "order hour, Pacific time", font: { color: C.ink2, size: 12.5 } } }),
-      yaxis: axis({ ticksuffix: "%", rangemode: "tozero", range: [0, Math.max(...h.map(x => x[0])) * 1.15] }) }),
-    CONFIG);
-  fillTable("table-rush", ["Hour, Pacific", "Share", "Reservations"],
-            h.map((x, i) => [hrs[i] + ":00–" + hrs[i] + ":59", x[0].toFixed(2) + "%", fmt(x[1])]), [0, 1, 1], top);
-
-  // in-sample lead times
-  document.getElementById("title-lead").textContent =
-    "In-sample r of the camping book N days before day 1 with deseasonalized visits, " + p.short + " against the other parks";
-  const others = D.parks.filter(q => q.code !== park);
-  const traces = others.map((q, i) => ({ x: D.lead[q.code].map(x => x[0]), y: D.lead[q.code].map(x => x[1]),
-    mode: "lines", name: i === 0 ? "Other parks" : q.short, legendgroup: "other", showlegend: i === 0,
-    line: { color: C.context, width: 1.5 }, hovertemplate: q.short + " %{y:.3f}<extra></extra>" }));
-  const L0 = D.lead[park];
-  traces.push({ x: L0.map(x => x[0]), y: L0.map(x => x[1]), mode: "lines+markers", name: p.short, showlegend: true,
-    line: { color: C.accent, width: 2 }, marker: { size: 9, color: C.accent, line: { color: C.surface, width: 2 } },
-    hovertemplate: "<b>" + p.short + " %{y:.3f}</b><extra></extra>" });
-  Plotly.react("chart-lead", traces, layout({ height: 300, hovermode: "x unified", showlegend: true,
-    margin: { l: 8, r: 16, t: 36, b: 8 }, legend: { orientation: "h", x: 0, y: 1.18, font: { color: C.ink2, size: 12.5 } },
-    xaxis: axis({ tickvals: [0, 30, 60, 90, 120, 150], showgrid: false,
-                  title: { text: "days before day 1 of the month", font: { color: C.ink2, size: 12.5 } } }),
-    yaxis: axis({ zeroline: true, zerolinecolor: C.axis, title: { text: "r", font: { color: C.ink2, size: 12.5 } } }) }),
-    CONFIG);
-  fillTable("table-lead", ["Days before day 1", "Share of the day-1 book", "Months", "r, " + p.short],
-            L0.map(x => [String(x[0]), x[2].toFixed(3), String(x[3]), x[1].toFixed(3)]), [1, 1, 1, 1]);
-
-  fillTable("table-signals", ["Park", "Months", "Day-1 book", "News, month before", "Search, month before",
-                              "R², bookings", "R² added by news"],
-            D.parks.map(q => { const s = D.signals[q.code];
-              return [q.short, String(s.months), s.corr_bookings_day1.toFixed(3), s.corr_news_prev_month.toFixed(3),
-                      s.corr_search_prev_month.toFixed(3), s.r2_bookings.toFixed(3), s.r2_added_by_news.toFixed(3)]; }),
-            [0, 1, 1, 1, 1, 1, 1], D.parks.findIndex(q => q.code === park));
+  const on = filter.querySelector('button[aria-pressed="true"]');  // keep it in view where the row scrolls (phones)
+  filter.scrollLeft += on.getBoundingClientRect().left - filter.getBoundingClientRect().left - (filter.clientWidth - on.offsetWidth) / 2;
+  drawVisits();
+  drawRush();
+  drawLead();
 }
 
-function selectPark(code) { park = code; drawPark(); }
-let wasNarrow = null;  // redraw the answer chart when the screen crosses the narrow width
-new ResizeObserver(() => { const n = isNarrow(); if (wasNarrow !== null && n !== wasNarrow) drawForecast(); wasNarrow = n; })
-  .observe(document.getElementById("chart-forecast"));
+function drawVisits() {
+  const p = PARK[park], v = D.visits[park];
+  const vn = visitsNarrowNow = visitsNarrow();
+  $("title-visits").textContent = "Monthly recreation visits to " + p.short;
+  $("chart-visits").setAttribute("aria-label", "Monthly recreation visits to " + p.short + ", " + v[0][0] + " to " +
+    v[v.length - 1][0] + "; the numbers are in the table below");
+  Plotly.react("chart-visits", [{ x: v.map(m => m[0] + "-01"), y: v.map(m => m[1]), mode: "lines",
+    line: { color: C.accent, width: 2 }, fill: "tozeroy", fillcolor: C.wash,
+    hovertemplate: "<b>%{y:,}</b> visits<extra></extra>" }],
+    layout({ height: 290, hovermode: "x", margin: { l: 8, r: 16, t: 24, b: 8 },
+      shapes: BANDS.map(b => ({ type: "rect", xref: "x", yref: "paper", x0: b.x0, x1: b.x1, y0: 0, y1: 1,
+                                 fillcolor: C.band, line: { width: 0 }, layer: "below" })),
+      annotations: BANDS.map(b => ({ xref: "x", yref: "paper", x: b.x0, y: 1, xanchor: "left", yanchor: "bottom",
+                                      xshift: 2, showarrow: false, text: vn ? b.short : b.label, font: { color: C.ink2, size: 11.5 } })),
+      xaxis: axis({ type: "date", showgrid: false, showspikes: true, spikemode: "across", spikethickness: 1,
+                    spikecolor: C.axis, spikedash: "solid", tickformat: "%Y", hoverformat: "%b %Y", tick0: "2015-01-01",
+                    dtick: vn ? "M24" : "M12", range: [v[0][0] + "-01", v[v.length - 1][0] + "-01"] }),
+      yaxis: axis(Object.assign({ showline: false }, compactAxis(Math.max(...v.map(m => m[1]))))) }),
+    CONFIG);
+  const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const years = [...new Set(v.map(m => m[0].slice(0, 4)))];
+  fillTable("table-visits", "Monthly recreation visits to " + p.short, ["Year", ...MON],
+            years.map(y => [y, ...v.filter(m => m[0].startsWith(y)).map(m => fmt(m[1]))]), [0, ...MON.map(() => 1)]);
+}
+
+// in-sample correlation by days before day 1
+function drawLead() {
+  const p = PARK[park];
+  $("title-lead").textContent = "How far ahead bookings move with visits: " + p.short + " against the other parks";
+  $("chart-lead").setAttribute("aria-label", "In-sample r by days before day 1, " + p.short +
+    " against the other parks; the numbers are in the table below");
+  const lim = smallR(D.signals[park].months);
+  $("lead-key").textContent = p.short;
+  $("lead-band-key").textContent = "|r| below about " + lim.toFixed(2) + ": cannot be told from 0 for " + p.short +
+    " (" + D.signals[park].months + " independent months)";
+  const others = D.parks.filter(q => q.code !== park);
+  const traces = others.map(q => ({ x: D.lead[q.code].map(x => x[0]), y: D.lead[q.code].map(x => x[1]), mode: "lines",
+    line: { color: C.context, width: 2 }, customdata: D.lead[q.code].map(x => signed(x[1], 3)),
+    hovertemplate: "%{customdata}  " + q.short + "<extra></extra>" }));
+  const L0 = D.lead[park];
+  traces.push({ x: L0.map(x => x[0]), y: L0.map(x => x[1]), mode: "lines+markers", line: { color: C.accent, width: 2 },
+    marker: { size: 9, color: C.accent, line: { color: C.surface, width: 2 } }, customdata: L0.map(x => signed(x[1], 3)),
+    hovertemplate: "<b>%{customdata}  " + p.short + "</b><extra></extra>" });
+  Plotly.react("chart-lead", traces, layout({ height: 300, hovermode: "x unified", hoverdistance: -1,
+    margin: { l: 8, r: 16, t: 8, b: 8 },
+    shapes: [{ type: "rect", xref: "paper", yref: "y", x0: 0, x1: 1, y0: -lim, y1: lim, fillcolor: C.band,
+               line: { width: 0 }, layer: "below" }],
+    xaxis: axis({ tickvals: [0, 30, 60, 90, 120, 150], showgrid: false, showspikes: true, spikemode: "across",
+                  spikethickness: 1, spikecolor: C.axis, spikedash: "solid",
+                  title: { text: "days before day 1 of the month", font: { color: C.ink2, size: 12.5 } } }),
+    yaxis: axis({ showline: false, zeroline: true, zerolinecolor: C.axis, zerolinewidth: 1, dtick: 0.25, tickformat: ".2f" }) }),
+    CONFIG);
+  const cols = [park, ...others.map(q => q.code)];
+  fillTable("table-lead", "In-sample r by days before day 1, " + p.short + " first",
+            ["Days before day 1", ...cols.map(c => "r, " + PARK[c].short)],
+            L0.map((x, i) => [String(x[0]), ...cols.map(c => signed(D.lead[c][i][1], 3))]),
+            [1, ...cols.map(() => 1)], null, 1);
+}
+
+function selectPark(code) { park = code; drawPark(); $("park-status").textContent = "Showing " + PARK[code].name; }
+new ResizeObserver(() => { if (visitsNarrowNow !== null && visitsNarrow() !== visitsNarrowNow) drawVisits(); }).observe($("chart-visits"));
+
+// ---- the lakehouse
+const H = D.heft;
+[["News archive scanned", H.tb_decompressed.toFixed(2) + " TB", "GDELT, decompressed; " + H.tb_downloaded.toFixed(2) + " TB downloaded"],
+ ["News records read", compact(H.gkg_records), fmt(H.gkg_records) + " GKG records in " + fmt(H.gkg_files_ok) + " files that passed their MD5 check"],
+ ["Park news matches", compact(H.news_matches), fmt(H.news_matches) + ", one row per record, URL and park"],
+ ["Reservations", compact(H.reservations), fmt(H.reservations) + " with a stay start date, one row each"],
+ ["Recreation visits", compact(H.visits), fmt(H.visits) + " over " + D.parks.length * D.visits[park].length + " park-months"]
+].forEach(([label, value, exact]) => {
+  const t = el("div", null, "kpi");
+  t.append(el("div", label, "label"), el("div", value, "value"), el("div", exact, "exact"));
+  $("tiles").appendChild(t);
+});
+["monthly", "detail"].forEach(star => {
+  const t = D.tables.filter(x => x.star === star);
+  $("n-" + star).textContent = "· " + t.length + " tables";
+  fillTable("table-" + star, (star === "monthly" ? "Monthly" : "Detail") + " star tables", ["Table", "Grain", "Rows"],
+            t.map(x => [x.table, x.grain, fmt(x.rows)]), [0, 0, 1]);
+});
+
+// ---- the top bar follows the section in view; the park row shows a hairline once it sticks
+const navLinks = [...document.querySelectorAll(".topnav nav a")];
+const spy = new IntersectionObserver(es => es.forEach(e => {
+  if (e.isIntersecting) navLinks.forEach(a => a.hash === "#" + e.target.id ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current"));
+}), { rootMargin: "-45% 0px -50% 0px" });
+document.querySelectorAll("main > section[id], #top").forEach(s => spy.observe(s));
+const row = $("filter-row");
+const stickWatch = () => row.classList.toggle("stuck", row.getBoundingClientRect().top <= document.querySelector(".topnav").offsetHeight + 0.5 &&
+                                              $("explore").getBoundingClientRect().bottom > row.offsetHeight + 60);
+window.addEventListener("scroll", stickWatch, { passive: true });
 
 drawForecast();
 drawPark();
+stickWatch();
+// each chart follows its own box, also when that changes without a window resize event
+const fit = new ResizeObserver(es => es.forEach(e => { if (e.target.layout) Plotly.Plots.resize(e.target); }));
+document.querySelectorAll(".chart").forEach(c => fit.observe(c));
 </script>
 </body>
 </html>

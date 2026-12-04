@@ -431,11 +431,12 @@ How it was tested locally, on 2026-12-03:
 ### Demo page
 
 [https://vacucity.github.io/Tourism/](https://vacucity.github.io/Tourism/) is a static page for viewers without a Databricks account. `src/demo_build.py` (standard
-library only) writes it, as `docs/index.html`, from committed files: the ten dataset CSV files of the dashboard in
-[`star_runs/dashboard/`](star_runs/dashboard/), the park names and coordinates of `src/ingest/parks.py`, the
-problem, findings, limits and data credits of the README, and the chart notes of `src/dashboard_build.py`. Before
-writing, it checks that the data are complete and that 3 of 5 parks (bookings) and 2 of 5 (news) lowered the
-held-out error, as the answer says. In the browser, Plotly.js 2.35.2 draws the charts and Leaflet 1.9.4 the map,
+library only) writes it, as `docs/index.html`, from committed files: eight of the ten dataset CSV files of the
+dashboard in [`star_runs/dashboard/`](star_runs/dashboard/) (all but `grain_ladder` and `site_nights_daily`), the park names and coordinates of `src/ingest/parks.py`, the
+definitions of the two signals in the README, and the answer sentence and notes of `src/dashboard_build.py`. Before
+writing, it checks that the data are complete, that 3 of 5 parks (bookings) and 2 of 5 (news) lowered the held-out
+error over 21 months, as the answer says, and that the README still states the facts its captions rely on (only
+ZION's effect is more than twice its standard error; P = 0.5022; MySQL as the OLTP system of record). In the browser, Plotly.js 2.35.2 draws the charts and Leaflet 1.9.4 the map,
 both from jsDelivr with subresource integrity; the map tiles come from OpenStreetMap. A park picked with the
 buttons or on the map sets its monthly visits, the order hours of its timed camping reservations and its in-sample
 correlations; every chart has a table of its numbers. CI runs `src/demo_build.py --check`.

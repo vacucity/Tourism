@@ -79,7 +79,7 @@ Those made in its 07:00 hour, on any day, book a median 131 days ahead; those ma
 <h3>2 of 5 parks</h3>
 <b>News</b> coverage of the month before lowered the error in YOSE (8.19 → 8.08) and ZION (12.40 → 12.31); 3 were
 needed.<br/><br/>
-Descriptive: the precision of the news matching rule is P = 0.5022, below the 0.90 bar.<br/><br/>
+Descriptive, and marked below the precision bar: the news matching rule's precision is P = 0.5022, against 0.90.<br/><br/>
 <a href="docs/week8/news_test_result.md">News test result</a>
 </td>
 </tr>
@@ -279,10 +279,11 @@ in [`docs/star_runs/dashboard/`](docs/star_runs/dashboard/). How it is built and
 ### Demo page
 
 The [demo page](https://vacucity.github.io/Tourism/) shows the results to anyone, without a Databricks account: the held-out test per
-park, the size of the lakehouse and its 13 tables, and, for a park picked on a map, its monthly visits, the hour of
-day its timed camping reservations were made and its in-sample correlations, then the findings and the limits.
-`src/demo_build.py` writes it, as `docs/index.html`, from the committed dataset CSV files of the dashboard and
-from the text of this README; the charts are drawn with Plotly.js and the map with Leaflet.
+park for both signals; for a park picked on a map, its monthly visits, the hour of day its timed camping reservations
+were made and its in-sample correlations; and how the lakehouse was built, with its size and its 13 tables.
+`src/demo_build.py` writes it, as `docs/index.html`, from the committed dataset CSV files of the dashboard, the
+definitions of the two signals in this README and the answer sentence and notes of `src/dashboard_build.py`; the
+charts are drawn with Plotly.js and the map with Leaflet.
 
 ## Week 8 tests
 
