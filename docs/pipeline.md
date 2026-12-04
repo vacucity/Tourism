@@ -24,7 +24,7 @@ The state of the project on 2026-12-03.
 | News forecast test | Descriptive, marked below the precision bar | A pre-registered test with A2's model and the news signal swapped in, run once on Databricks on 2026-11-28. News coverage of the month before lowered held-out error in 2 of 5 parks, YOSE (MAPE 8.08 against 8.19) and ZION (12.31 against 12.40); 3 were needed. The URL rule's precision P = 0.5022 is below the 0.90 bar, so the whole result is marked below the bar. See [`news_test_result.md`](week8/news_test_result.md) |
 | Databricks Job | Built: ran on Databricks on 2026-12-02, every task succeeded | `databricks.yml` and `databricks/jobs/nps_pipeline.job.yml` define one job of 10 notebook tasks, 00 to 11 without the run-once tests 06 and 08. A failed gate fails its task, and the tasks after it do not run. Deployed from the workspace, it ran once: all 10 tasks succeeded, 932 seconds from start to end. The run report is in [`docs/job_runs/`](job_runs/). `tests/check_job_yaml.py` checks the definition offline. See [Databricks Job](#databricks-job) |
 | Dashboard | Built as code; its datasets ran on Databricks on 2026-12-03 | `src/dashboard_build.py` writes `databricks/dashboard/nps_tourism.lvdash.json`, an AI/BI dashboard of 4 pages and 34 widgets on 10 datasets: seven SQL files in `databricks/dashboard/datasets/` and the queries q02, q03 and q07. Page 1 gives the answer and the held-out results of both forecast tests. On Databricks, from commit 50c83f3, `12_dashboard_check` ran the ten datasets, and every result equals the committed files; the results are in [`docs/star_runs/dashboard/`](star_runs/dashboard/). `tests/check_dashboard.py` checks the file offline. See [Dashboard](#dashboard) |
-| CI with GitHub Actions | Passing | `.github/workflows/ci.yml`, see [CI](run_and_test.md#ci). All 17 runs on GitHub, #1 to #17 (commit a030b95), passed. In #17 all three jobs passed: `offline-checks`, with the two Job checks and the dashboard check, `notebooks-01-03-local` and `notebook-07-local` |
+| CI with GitHub Actions | Passing | `.github/workflows/ci.yml`, see [CI](run_and_test.md#ci). All 18 runs on GitHub, #1 to #18 (commit 306c871), passed. In #18 all three jobs passed: `offline-checks`, with the two Job checks and the dashboard check, `notebooks-01-03-local` and `notebook-07-local` |
 
 ## Architecture as built
 
@@ -226,8 +226,9 @@ per query and `queries.zip` to `/Volumes/workspace/nps_tourism/exports/queries/`
 
 The results below are those of the Databricks run. `tests/check_queries.py`, an independent recomputation in
 DuckDB and pandas (not the query text) from the private pull, `data/landing` and the committed exports, gives
-the same values in every cell. Each query, its techniques and its full result table are in
-[`docs/queries.md`](queries.md).
+the same values in every cell. Each query, its techniques and its result (in full for Q03
+and Q07, as a summary for the others) are in [`docs/queries.md`](queries.md); the full results are the CSV files in
+[`star_runs/queries/`](star_runs/queries/).
 
 | Query | Question | Techniques | Result |
 | --- | --- | --- | --- |
@@ -427,6 +428,18 @@ How it was tested locally, on 2026-12-03:
   runs notebook 12 on a stand-in for Spark that returns those results: the notebook writes the ten files and the
   zip, the zip passes, and with a wrong total it stops before writing anything.
 
+### Demo page
+
+[https://vacucity.github.io/Tourism/](https://vacucity.github.io/Tourism/) is a static page for viewers without a Databricks account. `src/demo_build.py` (standard
+library only) writes it, as `docs/index.html`, from committed files: the ten dataset CSV files of the dashboard in
+[`star_runs/dashboard/`](star_runs/dashboard/), the park names and coordinates of `src/ingest/parks.py`, the
+problem, findings, limits and data credits of the README, and the chart notes of `src/dashboard_build.py`. Before
+writing, it checks that the data are complete and that 3 of 5 parks (bookings) and 2 of 5 (news) lowered the
+held-out error, as the answer says. In the browser, Plotly.js 2.35.2 draws the charts and Leaflet 1.9.4 the map,
+both from jsDelivr with subresource integrity; the map tiles come from OpenStreetMap. A park picked with the
+buttons or on the map sets its monthly visits, the order hours of its timed camping reservations and its in-sample
+correlations; every chart has a table of its numbers. CI runs `src/demo_build.py --check`.
+
 ### Snowflake star schema (history)
 The star schema was first built in Snowflake. After the Snowflake trial expired, the star schema moved to
 Databricks; the scripts stay in `snowflake/` for reference. `01`–`05` were run in Snowflake in November and passed.
@@ -464,5 +477,5 @@ The final deadline is December 11, 2026.
 | --- | --- |
 | Nov 16–22 | Done: the URL rule applied to the matched URLs without a rescan, and a fresh sample labelled to check its precision (A1 part 2, not met). GDELT Bronze, Silver and Gold tables built: news per park-month |
 | Nov 23–29 | Done: news coverage, as a share of all GKG records per month, joined the forecast comparison (descriptive, 2 of 5 parks). News fact scripts written for Snowflake (`06_load_news.sql`, `07_checks_news.sql`) and emulated in DuckDB, never run in Snowflake. The Snowflake trial expired, so the star schema moved to Databricks: `09_star_schema` added |
-| Nov 30–Dec 6 | Done on Dec 1: `09_star_schema`, then `10_detail_star`, ran on Databricks with every gate passing, and `fact_park_day.csv` matches `tests/check_detail_star.py compare-export`. Eight analytic queries on the star written (`databricks/queries/`, `11_queries`) and checked locally: recomputed at full scale by `tests/check_queries.py`, and, on Dec 2, run on local PySpark on a sample. On Dec 2 `11_queries` ran on Databricks, and its `queries.zip` matches `check_queries.py compare`; the result CSVs are in `docs/star_runs/queries/`. On Dec 2 the Job was defined as a bundle (`databricks.yml`, 10 tasks), with gates added to 02 and 03, checked offline, deployed and run once on Databricks: all 10 tasks succeeded, and the run report is in `docs/job_runs/`. The dashboard was written as code on Dec 2 and checked offline (`databricks/dashboard/`, `12_dashboard_check`, `tests/check_dashboard.py`). On Dec 3 it was redesigned with the answer first and the held-out results of both forecast tests, and `12_dashboard_check` ran its ten datasets on Databricks; every result equals the committed files. Next: deploy the dashboard with the bundle |
+| Nov 30–Dec 6 | Done on Dec 1: `09_star_schema`, then `10_detail_star`, ran on Databricks with every gate passing, and `fact_park_day.csv` matches `tests/check_detail_star.py compare-export`. Eight analytic queries on the star written (`databricks/queries/`, `11_queries`) and checked locally: recomputed at full scale by `tests/check_queries.py`, and, on Dec 2, run on local PySpark on a sample. On Dec 2 `11_queries` ran on Databricks, and its `queries.zip` matches `check_queries.py compare`; the result CSVs are in `docs/star_runs/queries/`. On Dec 2 the Job was defined as a bundle (`databricks.yml`, 10 tasks), with gates added to 02 and 03, checked offline, deployed and run once on Databricks: all 10 tasks succeeded, and the run report is in `docs/job_runs/`. The dashboard was written as code on Dec 2 and checked offline (`databricks/dashboard/`, `12_dashboard_check`, `tests/check_dashboard.py`). On Dec 3 it was redesigned with the answer first and the held-out results of both forecast tests, and `12_dashboard_check` ran its ten datasets on Databricks; every result equals the committed files. On Dec 3 the demo page was added: `src/demo_build.py` writes `docs/index.html` from the committed dataset CSV files, and CI checks it |
 | Dec 7–11 | The final report and presentation |

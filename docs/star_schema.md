@@ -30,7 +30,8 @@ after
 `09_star_schema`: 10 reads `dim_park`, `dim_month` and three monthly facts of 09, and a rerun of 09 drops the
 foreign keys of 10 that reference `dim_park`. The order is always 09, then 10.
 
-The dashboard and the scheduled Job will be built on these tables in Databricks.
+The queries (`databricks/queries/`) and the dashboard datasets (`databricks/dashboard/datasets/`) read these
+tables. The Job (`databricks/jobs/nps_pipeline.job.yml`) runs 09, then 10, then `11_queries`; it has no schedule.
 
 ## History: the Snowflake star schema
 

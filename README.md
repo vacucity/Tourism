@@ -10,8 +10,12 @@
 ![Databricks](https://img.shields.io/badge/Databricks-FF3621?style=for-the-badge&logo=databricks&logoColor=white)
 ![Snowflake](https://img.shields.io/badge/Snowflake-29B5E8?style=for-the-badge&logo=snowflake&logoColor=white)
 ![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white)
+![Plotly](https://img.shields.io/badge/Plotly.js-3F4F75?style=for-the-badge&logo=plotly&logoColor=white)
+![Leaflet](https://img.shields.io/badge/Leaflet-199900?style=for-the-badge&logo=leaflet&logoColor=white)
 
 [![CI](https://github.com/vacucity/Tourism/actions/workflows/ci.yml/badge.svg)](https://github.com/vacucity/Tourism/actions/workflows/ci.yml)
+
+**[Demo page, no login: https://vacucity.github.io/Tourism/](https://vacucity.github.io/Tourism/)**
 
 **7,586,234 Recreation.gov reservations and 636,731 park news matches from a full scan of the GDELT news archive
 (9.06 TB decompressed), set against 11 years of monthly visits to five National Parks.**
@@ -150,6 +154,7 @@ detailed diagram, with the laptop scripts and the notebook numbers on its arrows
 | Orchestration | Databricks Job, deployed as a bundle | `databricks.yml`, `databricks/jobs/` |
 | Analysis | Spark SQL queries; forecast tests in pandas and NumPy | `databricks/queries/`, `src/a2_forecast.py`, `src/news_forecast.py` |
 | Dashboard | Databricks AI/BI, written as code | `databricks/dashboard/`, `src/dashboard_build.py` |
+| Demo page | Plotly.js, Leaflet with OpenStreetMap tiles, GitHub Pages | `src/demo_build.py`, `docs/index.html` |
 | Earlier warehouse | Snowflake (history: the trial expired) | `snowflake/` |
 | Tests and CI | GitHub Actions, local PySpark runs, DuckDB, sqlglot | `.github/workflows/ci.yml`, `tests/` |
 
@@ -239,9 +244,9 @@ held-out months ([Week 8 tests](#week-8-tests)), and a dashboard that shows both
 
 Eight queries in `databricks/queries/`, each one file of plain Spark SQL on the 13 star tables, run by `11_queries`.
 It ran on Databricks on 2026-12-02 from commit a4c66ef, and every check passed. `tests/check_queries.py`, an
-independent recomputation without Spark, gives the same values in every cell. The results are in
-[`docs/star_runs/queries/`](docs/star_runs/queries/); each query, its techniques and its full result table are in
-[`docs/queries.md`](docs/queries.md).
+independent recomputation without Spark, gives the same values in every cell. The full results are the CSV files in
+[`docs/star_runs/queries/`](docs/star_runs/queries/); each query, its techniques and its result (in full for Q03 and Q07,
+as a summary for the others) are in [`docs/queries.md`](docs/queries.md).
 
 | Query | Question | Techniques | Result |
 | --- | --- | --- | --- |
@@ -270,6 +275,14 @@ first.
 Its ten datasets ran on Databricks on 2026-12-03 (`12_dashboard_check`), and every result equals the committed files
 in [`docs/star_runs/dashboard/`](docs/star_runs/dashboard/). How it is built and checked:
 [Dashboard in detail](docs/pipeline.md#dashboard).
+
+### Demo page
+
+The [demo page](https://vacucity.github.io/Tourism/) shows the results to anyone, without a Databricks account: the held-out test per
+park, the size of the lakehouse and its 13 tables, and, for a park picked on a map, its monthly visits, the hour of
+day its timed camping reservations were made and its in-sample correlations, then the findings and the limits.
+`src/demo_build.py` writes it, as `docs/index.html`, from the committed dataset CSV files of the dashboard and
+from the text of this README; the charts are drawn with Plotly.js and the map with Leaflet.
 
 ## Week 8 tests
 
@@ -435,6 +448,13 @@ uv run python src/extract_reservations.py --database <database>
 The GDELT export by shard, the MySQL checks and the precision sample are in
 [`docs/run_and_test.md`](docs/run_and_test.md).
 
+### The demo page
+
+1. `uv run --no-project --python 3.12 python -I src/demo_build.py` writes `docs/index.html` and `docs/.nojekyll`;
+   commit both.
+2. On GitHub, under Settings > Pages, choose Deploy from a branch, branch `main`, folder `/docs`. GitHub Pages then
+   serves the page at https://vacucity.github.io/Tourism/.
+
 ## Getting started
 
 ### Prerequisites
@@ -464,9 +484,9 @@ Gates inside the notebooks stop a run on bad data before anything is published, 
 recompute the results without Spark.
 - CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every push and pull request to `main`, with
   three jobs: `offline-checks` (the URL rule self-tests, the A1 part 2 frozen values, a rerun of the A2 test from
-  the committed inputs, the Job definition, the run report on a stand-in Jobs API, and the dashboard),
-  `notebooks-01-03-local` and `notebook-07-local` (the notebooks on local PySpark). All 17 runs on GitHub, #1 to #17
-  (commit a030b95), passed.
+  the committed inputs, the Job definition, the run report on a stand-in Jobs API, the dashboard and the demo page),
+  `notebooks-01-03-local` and `notebook-07-local` (the notebooks on local PySpark). All 18 runs on GitHub, #1 to #18
+  (commit 306c871), passed.
 - `tests/check_detail_star.py`, `tests/check_queries.py` and `tests/check_dashboard.py` recompute the detail star,
   the eight query results and the dashboard datasets without Spark, and compare them with what Databricks wrote.
   `tests/check_gdelt_gold.py` does the same for the GDELT exports. `tests/check_a2_rerun.py` compares a rerun of
@@ -491,6 +511,7 @@ Tourism/
 │   ├── dashboard/               # nps_tourism.lvdash.json and datasets/, its SQL files
 │   └── jobs/                    # nps_pipeline.job.yml (the Job's tasks), job_run_report.py
 ├── docs/
+│   ├── index.html               # the demo page (GitHub Pages), written by src/demo_build.py
 │   ├── Project_proposal.pdf     # the proposal
 │   ├── pipeline.md              # every part in detail, with its checks and run evidence
 │   ├── run_and_test.md          # the commands that run the pipeline, the local test runs, CI
@@ -509,7 +530,8 @@ Tourism/
 │   ├── extract_reservations.py  # MySQL -> Parquet + manifest, watermarked
 │   ├── a2_forecast.py           # the A2 forecast test; news_forecast.py, the news test
 │   ├── gdelt_url_rule.py        # the URL rule; gdelt_sample.py, gdelt_label_page.py: its precision check
-│   └── dashboard_build.py       # writes the dashboard file; dashboard_results.py, its expected results
+│   ├── dashboard_build.py       # writes the dashboard file; dashboard_results.py, its expected results
+│   └── demo_build.py            # writes the demo page from the committed dashboard datasets
 └── tests/                       # recomputations without Spark, the Job and dashboard checks, the local notebook runner
 ```
 

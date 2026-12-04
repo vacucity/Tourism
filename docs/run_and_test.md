@@ -161,6 +161,17 @@ uv run python tests/check_a2_rerun.py --summary <folder>/a2_forecast_summary.csv
 
 `tests/check_a2_rerun.py` compares the two written files with the committed outputs of 06 and states the verdict.
 
+The demo page, `docs/index.html`, is written from the committed dataset CSV files of the dashboard and the text of
+the README, so rebuild it after either changes:
+
+```
+uv run --no-project --python 3.12 python -I src/demo_build.py
+uv run --no-project --python 3.12 python -I src/demo_build.py --check
+```
+
+GitHub Pages serves it from the `docs` folder of `main` (Settings > Pages > Deploy from a branch), at
+https://vacucity.github.io/Tourism/.
+
 ## CI
 
 `.github/workflows/ci.yml` runs on GitHub Actions on every push and pull request to `main`. It uses only committed
@@ -175,7 +186,8 @@ files: no secrets, no private data, and no network beyond installing Python, Jav
   - checks the Job definition with `tests/check_job_yaml.py`, and runs the job run report on a stand-in Jobs API
     with `tests/check_job_report.py`, once with `databricks-sdk` 0.67.0 and once with 0.122.0;
   - checks the dashboard: `src/dashboard_build.py --check`, `tests/check_dashboard.py structure` and
-    `tests/check_dashboard.py compare --selftest`.
+    `tests/check_dashboard.py compare --selftest`;
+  - checks that `docs/index.html` is what `src/demo_build.py --check` writes.
 - `notebooks-01-03-local`, Java 21 with PySpark 4.3.0: runs `01_bronze`, `02_silver` and `03_gold` on local Spark,
   on `data/landing`, with `tests/run_notebook_local.py`. A gate of 02 or 03 that fails stops the run and fails the
   job.

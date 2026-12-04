@@ -13,7 +13,7 @@ It checks what the Deploy dialog cannot know, from the files alone (PyYAML, no w
   can run at the same time (the largest set of tasks of which none depends on another) is at most 5, the
   Free Edition limit of concurrent job tasks per account.
 Then it plants faults in copies of the parsed files (a cycle, an '@', a missing edge, a retry, a notebook path that
-does not exist, a schedule) and checks that each one is caught.
+does not exist, a schedule, a name prefix) and checks that each one is caught.
 
 From the repository root:
   uv run --no-project --python 3.12 --with pyyaml==6.0.2 python -I tests/check_job_yaml.py
