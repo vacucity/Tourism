@@ -161,9 +161,9 @@ uv run python tests/check_a2_rerun.py --summary <folder>/a2_forecast_summary.csv
 
 `tests/check_a2_rerun.py` compares the two written files with the committed outputs of 06 and states the verdict.
 
-The demo page, `docs/index.html`, is written from the committed dataset CSV files of the dashboard, the README (the
-definitions of the two signals and the facts its captions rely on) and `src/dashboard_build.py` (the answer sentence
-and notes), so rebuild it after any of them changes:
+The demo page, `docs/index.html`, is written from the committed dataset CSV files of the dashboard, the Job's run
+report in `docs/job_runs/`, the README (the facts and numbers its captions and pipeline diagram rely on) and
+`src/dashboard_build.py` (the answer sentence and notes), so rebuild it after any of them changes:
 
 ```
 uv run --no-project --python 3.12 python -I src/demo_build.py

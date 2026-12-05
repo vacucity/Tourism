@@ -102,8 +102,8 @@ jobs:
             python -I tests/check_dashboard.py compare --selftest | tee "$RUNNER_TEMP/dashboard_compare.log"
           test "$(tail -n 1 "$RUNNER_TEMP/dashboard_compare.log")" = "compare selftest OK"
 
-      # docs/index.html must be what src/demo_build.py writes from the committed CSV files, the README and
-      # src/dashboard_build.py
+      # docs/index.html must be what src/demo_build.py writes from the committed CSV files, the Job run report in
+      # docs/job_runs/, src/ingest/parks.py, the README and src/dashboard_build.py
       - name: Demo page (src/demo_build.py)
         run: |
           uv run --no-project --python 3.12 python -I src/demo_build.py --check | tee "$RUNNER_TEMP/demo_build.log"

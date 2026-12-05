@@ -432,14 +432,21 @@ How it was tested locally, on 2026-12-03:
 
 [https://vacucity.github.io/Tourism/](https://vacucity.github.io/Tourism/) is a static page for viewers without a Databricks account. `src/demo_build.py` (standard
 library only) writes it, as `docs/index.html`, from committed files: eight of the ten dataset CSV files of the
-dashboard in [`star_runs/dashboard/`](star_runs/dashboard/) (all but `grain_ladder` and `site_nights_daily`), the park names and coordinates of `src/ingest/parks.py`, the
-definitions of the two signals in the README, and the answer sentence and notes of `src/dashboard_build.py`. Before
-writing, it checks that the data are complete, that 3 of 5 parks (bookings) and 2 of 5 (news) lowered the held-out
-error over 21 months, as the answer says, and that the README still states the facts its captions rely on (only
-ZION's effect is more than twice its standard error; P = 0.5022; MySQL as the OLTP system of record). In the browser, Plotly.js 2.35.2 draws the charts and Leaflet 1.9.4 the map,
+dashboard in [`star_runs/dashboard/`](star_runs/dashboard/) (all but `grain_ladder` and `site_nights_daily`), the Job's run report
+[`job_runs/run_142632243777053_r0.json`](job_runs/run_142632243777053_r0.json), the park names and coordinates of `src/ingest/parks.py`, facts and numbers that the
+README states, and the answer sentence and notes of `src/dashboard_build.py`. Before writing, it checks that the data
+are complete, that 3 of 5 parks (bookings) and 2 of 5 (news) lowered the held-out error over 21 months, as the
+answer says, that all 10 Job tasks succeeded, and that the README still states the facts its captions and pipeline
+diagram rely on (only ZION's effect is more than twice its standard error; P = 0.5022; MySQL as the OLTP system of
+record; the forecast tests 06 and 08 on the Gold tables; the eight analytic queries; and, each on its own line, the
+six edges of the architecture diagram that the pipeline diagram draws: GD --> ST, S --> ST, GD --> T, ST --> Q,
+ST --> D and T --> D). The diagram takes the RIDB rows, the scan hours and the dashboard pages from the one README
+sentence that states each. In the browser, Plotly.js 2.35.2 draws the charts and Leaflet 1.9.4 the map,
 both from jsDelivr with subresource integrity; the map tiles come from OpenStreetMap. A park picked with the
 buttons or on the map sets its monthly visits, the order hours of its timed camping reservations and its in-sample
-correlations; every chart has a table of its numbers. CI runs `src/demo_build.py --check`.
+correlations. The lakehouse section draws the pipeline as an SVG diagram, in a wide and a narrow version, the Job
+run as a timeline of its 10 tasks, and the rows of the 13 star tables on a log scale. Every chart has a table of its
+numbers. CI runs `src/demo_build.py --check`.
 
 ### Snowflake star schema (history)
 The star schema was first built in Snowflake. After the Snowflake trial expired, the star schema moved to

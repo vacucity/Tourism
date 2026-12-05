@@ -280,10 +280,11 @@ in [`docs/star_runs/dashboard/`](docs/star_runs/dashboard/). How it is built and
 
 The [demo page](https://vacucity.github.io/Tourism/) shows the results to anyone, without a Databricks account: the held-out test per
 park for both signals; for a park picked on a map, its monthly visits, the hour of day its timed camping reservations
-were made and its in-sample correlations; and how the lakehouse was built, with its size and its 13 tables.
-`src/demo_build.py` writes it, as `docs/index.html`, from the committed dataset CSV files of the dashboard, the
-definitions of the two signals in this README and the answer sentence and notes of `src/dashboard_build.py`; the
-charts are drawn with Plotly.js and the map with Leaflet.
+were made and its in-sample correlations; and how the lakehouse was built: its size, a diagram of the pipeline,
+the timeline of the Job run and the rows of its 13 tables. `src/demo_build.py` writes it, as `docs/index.html`, from
+the committed dataset CSV files of the dashboard, the Job's run report in `docs/job_runs/`, numbers that this README
+states and the answer sentence and notes of `src/dashboard_build.py`; the charts are drawn with Plotly.js and the map
+with Leaflet.
 
 ## Week 8 tests
 
@@ -532,7 +533,7 @@ Tourism/
 │   ├── a2_forecast.py           # the A2 forecast test; news_forecast.py, the news test
 │   ├── gdelt_url_rule.py        # the URL rule; gdelt_sample.py, gdelt_label_page.py: its precision check
 │   ├── dashboard_build.py       # writes the dashboard file; dashboard_results.py, its expected results
-│   └── demo_build.py            # writes the demo page from the committed dashboard datasets
+│   └── demo_build.py            # writes the demo page from the committed dashboard datasets and the Job run report
 └── tests/                       # recomputations without Spark, the Job and dashboard checks, the local notebook runner
 ```
 
