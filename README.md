@@ -487,8 +487,8 @@ recompute the results without Spark.
 - CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every push and pull request to `main`, with
   three jobs: `offline-checks` (the URL rule self-tests, the A1 part 2 frozen values, a rerun of the A2 test from
   the committed inputs, the Job definition, the run report on a stand-in Jobs API, the dashboard and the demo page),
-  `notebooks-01-03-local` and `notebook-07-local` (the notebooks on local PySpark). All 20 runs on GitHub, #1 to #20
-  (commit 5ac4a1c), passed.
+  `notebooks-01-03-local` and `notebook-07-local` (the notebooks on local PySpark). All 22 runs on GitHub, #1 to #22
+  (commit fc9ba75), passed.
 - `tests/check_detail_star.py`, `tests/check_queries.py` and `tests/check_dashboard.py` recompute the detail star,
   the eight query results and the dashboard datasets without Spark, and compare them with what Databricks wrote.
   `tests/check_gdelt_gold.py` does the same for the GDELT exports. `tests/check_a2_rerun.py` compares a rerun of
