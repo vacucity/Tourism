@@ -584,3 +584,10 @@ The state of the project on 2026-12-03. Each part in detail, with its evidence:
 
 Data sources: news data from the GDELT Project (https://www.gdeltproject.org/). Reservation data from the Recreation Information Database (RIDB), Recreation.gov. Search interest from Google Trends (https://www.google.com/trends). Visits from the National Park Service, weather from NOAA NCEI and federal holidays from the U.S.
 Office of Personnel Management.
+
+
+
+
+https://github.com/user-attachments/assets/e5805961-a10a-4992-a7e9-9b7b23f516aa
+
+
