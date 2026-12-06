@@ -111,6 +111,25 @@ reservation with a stay start date, which stays in the workspace and is never ex
 committed: counts per park-month, park-day, campground-month and (fiscal year, park), NPS visits, model coefficients,
 forecasts, errors and check outputs.
 
+### What the data showed first
+
+What the raw data shows, and how the pipeline handles each point. Two of the choices, the seasonal-only baseline and
+training without the 2020 closures, were already in the proposal. The seasonal shares are the mean share of a park's
+yearly visits in each calendar month, 2015–2025 without 2020, from
+[`park_month.csv`](docs/star_runs/dashboard/park_month.csv).
+
+| | What the data shows | How the pipeline handles it |
+| --- | --- | --- |
+| Seasonality | YELL gets 22.0% of its year's visits in July and 0.5% in November; the other four parks peak at 12–14% in June or July | Every signal is tested against a seasonal-only forecast, as set in the proposal, and Q07 removes each park's calendar-month mean |
+| Missing | GDELT: 128 listed files are not on the server and 1 fails its MD5 check. Besides 2015-01 and 2015-02 (before and at the archive's start on 2015-02-18), 10 months have under 95% coverage; the lowest is 2025-06 at 45.5%, in the outage of 2025-06-15 to 2025-07-01 | News enters as a share of the month's GKG records, not as a raw count |
+| Missing | 48,477 reservations of FY2015–FY2017 have no stay start date, and the files before FY2018 have no order time of day | `fact_reservation` holds the 7,537,757 with a start date; Q03 covers FY2018–FY2025 |
+| Missing | Bookings on the books at day 1 are complete only 12 months after a park's first camping order in the files: from 2015-10, in YELL only from 2022-03 (43 months to 2025-09) | `otb_complete` flag (523 of 660 park-months); the bookings term uses complete months only |
+| Outlier | The 2020 closures: 4 park-months with 0 visits (2020-04 in GRCA, YELL and YOSE; 2020-05 in YOSE) | 2020-03 to 2020-12 left out of model training: the proposal's "training without the 2020 closures", fixed as these months in [`a2_part2_spec.md`](docs/week8/a2_part2_spec.md); all 4 zero months fall inside |
+| Outlier | YELL's June 2022 flood: visits from June to September 2022 were 17–38% below their 2015–2019 average for the month | Kept; A2's check S3 trains without 2022-06 to 2022-10, and `tests/check_queries.py extras` (not one of the queries) recomputes Q02 and Q07 for YELL without them |
+| Surprise | Programs start and stop: Zion's shuttle tickets ran only 2020-07 to 2021-06. In Q05, Zion's FY2020 reservations rose 352.4% while its visits fell 24.6%, and Yosemite's ticketed entry fell from 316,741 reservations in FY2022 to 9,097 in FY2023 | The signal counts camping only, which runs through FY2015–FY2025 in GRCA, GRSM, YOSE and ZION |
+| Surprise | 34 of 100 full-name matches (one test week, January 2025) are about the park; the others are syndicated stories, travel lists and the TV series *Yellowstone*. The bare word "Zion" was about the park in 5 of 25 records | Full park names only; the news signal needs the park's name in the URL path. A fresh pre-registered sample still gave P = 0.5022 against the 0.90 bar |
+| Surprise | Yosemite: 36.97% of timed camping reservations (FY2018–FY2025) were made in the 07:00 Pacific hour, 29.60% on the 15th alone | `fact_reservation` keeps each order's 15-minute slot, so Q03 can measure it |
+
 
 ## Architecture
 
@@ -166,12 +185,15 @@ detailed diagram, with the laptop scripts and the notebook numbers on its arrows
 2. **Scan** (laptop, `src/ingest/gdelt_gkg.py`): the 15-minute GDELT 2.0 GKG files listed from 2015-02-18 to
    2026-11-08 are downloaded, checked against their MD5, matched against the five park names and discarded. Of
    403,694 listed files, 403,565 passed; 128 are missing on the server and 1 fails its MD5 check. The files that
-   passed hold 735,225,688 records, 9.06 TB decompressed, and 636,731 matches. The first pass took 24.5 hours.
+   passed hold 735,225,688 records, 9.06 TB decompressed, and 636,731 matches. The first pass took 24.5 hours with
+   6 workers on one laptop, 32.7 MB/s on average. Matching is a plain lowercase search, about 25 times faster than a
+   case-insensitive regex.
 3. **Replay** (laptop, `src/load_mysql.py`): the Recreation.gov files FY2015–FY2025 are replayed into a MySQL
    database in third normal form, the OLTP side: 7,586,234 reservations, reconciled with the files in all 55
    (fiscal year, park) rows.
 4. **Extract** (`src/extract_reservations.py`): one watermarked snapshot read writes the reservations as Parquet
-   files with a manifest.
+   files with a manifest. `STRAIGHT_JOIN` reads `reservation` in key order, so MySQL does not sort a whole block
+   before it sends the first row.
 5. **Land** (Databricks): `00_setup` copies `data/landing/` into the landing Volume; the extract is uploaded there by
    hand.
 6. **Refine** (notebooks 01–05 and 07): Bronze, Silver and Gold tables, with gates that stop a run on bad data. The
@@ -425,7 +447,9 @@ flowchart LR
    (Import dashboard from file) and choose a SQL warehouse.
 
 On 2026-12-02 the Job ran once, from commit 7044e1a: all 10 tasks succeeded in 932 seconds
-([run report](docs/job_runs/run_142632243777053_r0.md)). The report was written after a Pull to e305d3d and so names
+([run report](docs/job_runs/run_142632243777053_r0.md)). After `gold`, `export_gold`, `reservations` and
+`gdelt_news` ran side by side: they finished in 105 seconds, while their run times add up to 172. The `queries` task
+ran and checked the 8 queries in 67 seconds. The report was written after a Pull to e305d3d and so names
 e305d3d, a commit that changed none of the 10 task notebooks or the job definition. The Databricks CLI deploys
 the same bundle; its commands,
 the notebook-by-notebook order and a planted fault that stops the Job are in

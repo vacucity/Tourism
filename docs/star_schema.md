@@ -400,7 +400,11 @@ days of the 132 months.
   does. On a `TIMESTAMP_NTZ` the session time zone plays no part.
 - `dim_facility`: one row per facility, with its cleaned name (05) and its park. `facility_key` = the rank of
   `facility_id`, the rule of `park_key` in 09. It is not exported; the names of its 51 campgrounds are already in
-  the committed `gold_facility_month_camping.csv`.
+  the committed `gold_facility_month_camping.csv`. Type 1: it holds each facility's current name and park, and keeps
+  no history, because no result depends on one. The checks of 10 stop the run if a facility has two names or two
+  parks; the facts carry `park_key` themselves; Q01 counts facilities by key, and only Q05 shows `facility_name`, as
+  a label. MySQL keeps each facility's name from its newest file, and its loader stops if a facility changes park
+  ([`a2_mysql_test.md`](week8/a2_mysql_test.md)); `silver_reservations` takes the name and park from there.
 - `fact_reservation`: one row per reservation with a stay start date. The 48,477 rows without one (POS and Site rows
   of FY2015-FY2017) stay in Silver, as Gold leaves them out; 7,537,757 + 48,477 = 7,586,234. It keeps every analytic
   column of Silver: the park, facility, stay start, order date and 15-minute order slot as keys, and `fiscal_year`,
