@@ -1,3 +1,8 @@
+# Demo Video
+
+https://github.com/user-attachments/assets/e5805961-a10a-4992-a7e9-9b7b23f516aa
+
+
 # National Park Demand Signals and a Cloud Lakehouse
 
 <div align="center">
@@ -587,7 +592,5 @@ Office of Personnel Management.
 
 
 
-
-https://github.com/user-attachments/assets/e5805961-a10a-4992-a7e9-9b7b23f516aa
 
 
