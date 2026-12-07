@@ -109,6 +109,41 @@ jobs:
           uv run --no-project --python 3.12 python -I src/demo_build.py --check | tee "$RUNNER_TEMP/demo_build.log"
           test "$(tail -n 1 "$RUNNER_TEMP/demo_build.log")" = "demo page matches its sources"
 
+      # The MCP server: its lock file is current, and a real MCP client session checks the tools, every table, four
+      # results, 29 refused statements, the row and reply caps, the timeout and a query that can crash DuckDB
+      - name: MCP server (src/mcp_server.py; tests/check_mcp.py)
+        run: |
+          uv lock --script src/mcp_server.py --check
+          uv run --script tests/check_mcp.py | tee "$RUNNER_TEMP/mcp.log"
+          test "$(tail -n 1 "$RUNNER_TEMP/mcp.log")" = "mcp server check passed"
+
+  mcp-docker:
+    name: mcp-docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.12.5"
+          python-version: "3.12"
+          enable-cache: true
+          cache-suffix: mcp-docker
+
+      - name: Build the image of the MCP server (Dockerfile)
+        run: docker build -t nps-tourism-mcp .
+
+      # The same client checks as above, with the server in the container: docker run -i --rm nps-tourism-mcp
+      - name: The server in the container (tests/check_mcp.py --docker-image)
+        run: |
+          uv run --script tests/check_mcp.py --docker-image nps-tourism-mcp | tee "$RUNNER_TEMP/mcp_docker.log"
+          test "$(tail -n 1 "$RUNNER_TEMP/mcp_docker.log")" = "mcp server check passed"
+
   notebooks-01-03-local:
     name: notebooks-01-03-local
     runs-on: ubuntu-latest

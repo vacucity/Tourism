@@ -1,0 +1,17 @@
+# Send only the files the Dockerfile copies: never .env, data/ or the git history
+*
+!src/mcp_server.py
+!src/mcp_server.py.lock
+!src/ingest/parks.py
+!docs/star_runs/fact_park_day.csv
+!docs/star_runs/dashboard/park_month.csv
+!docs/star_runs/dashboard/hour_of_day_pt.csv
+!docs/star_runs/dashboard/forecast_tests.csv
+!docs/star_runs/dashboard/star_tables.csv
+!docs/star_runs/queries/*.csv
+!docs/week8/a2_inputs/gold_park_month_reservations.csv
+!docs/week8/a2_inputs/gold_facility_month_camping.csv
+!docs/week8/a2_inputs/a2_forecast_monthly.csv
+!docs/week8/news_inputs/gold_park_month_news.csv
+!docs/week8/news_inputs/gold_month_gkg.csv
+!docs/week8/news_inputs/news_forecast_monthly.csv

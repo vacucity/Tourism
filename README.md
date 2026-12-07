@@ -15,6 +15,8 @@ https://github.com/user-attachments/assets/e5805961-a10a-4992-a7e9-9b7b23f516aa
 ![Databricks](https://img.shields.io/badge/Databricks-FF3621?style=for-the-badge&logo=databricks&logoColor=white)
 ![Snowflake](https://img.shields.io/badge/Snowflake-29B5E8?style=for-the-badge&logo=snowflake&logoColor=white)
 ![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)
+![Claude + MCP](https://img.shields.io/badge/Claude_+_MCP-D97757?style=for-the-badge&logo=claude&logoColor=white)
 ![Plotly](https://img.shields.io/badge/Plotly.js-3F4F75?style=for-the-badge&logo=plotly&logoColor=white)
 ![Leaflet](https://img.shields.io/badge/Leaflet-199900?style=for-the-badge&logo=leaflet&logoColor=white)
 
@@ -57,7 +59,8 @@ Databricks lakehouse, that integrates:
 - NOAA weather (1,345 station-months), OPM federal holidays (172 rows) and Google Trends (132 months).
 
 It ends in two stars of 13 tables, eight analytic queries, two pre-registered forecast tests and an AI/BI dashboard.
-A Databricks Job runs the lakehouse, from the landing files to the query results, as one run.
+A Databricks Job runs the lakehouse, from the landing files to the query results, as one run. Outside Databricks, a
+public demo page shows the results, and an MCP server lets Claude query them with read-only SQL.
 
 ## Key findings
 
@@ -158,6 +161,7 @@ flowchart LR
   G -->|matches and counts| V
   M -->|watermarked extract| V
   GD -.->|November 2026| SF["Snowflake star<br/>(trial expired)"]
+  cloud -.->|exported CSV files| C["Claude over MCP<br/>read-only SQL"]
 ```
 
 Every source enters Spark through one landing Volume, and MySQL is a source system in front of it. The GDELT scan
@@ -179,6 +183,8 @@ detailed diagram, with the laptop scripts and the notebook numbers on its arrows
 | Analysis | Spark SQL queries; forecast tests in pandas and NumPy | `databricks/queries/`, `src/a2_forecast.py`, `src/news_forecast.py` |
 | Dashboard | Databricks AI/BI, written as code | `databricks/dashboard/`, `src/dashboard_build.py` |
 | Demo page | Plotly.js, Leaflet with OpenStreetMap tiles, GitHub Pages | `src/demo_build.py`, `docs/index.html` |
+| Claude + MCP | An MCP server (Python MCP SDK) with read-only DuckDB SQL over the committed CSV files | `src/mcp_server.py`, `.mcp.json` |
+| Container | Docker: the image of the MCP server; CI builds it and runs the client check on it | `Dockerfile` |
 | Earlier warehouse | Snowflake (history: the trial expired) | `snowflake/` |
 | Tests and CI | GitHub Actions, local PySpark runs, DuckDB, sqlglot | `.github/workflows/ci.yml`, `tests/` |
 
@@ -265,7 +271,8 @@ gates and how to aggregate each measure are in [`docs/star_schema.md`](docs/star
 ## Analytics
 
 The question is answered three ways: eight SQL queries on the stars (in-sample), two pre-registered forecast tests on
-held-out months ([Week 8 tests](#week-8-tests)), and a dashboard that shows both.
+held-out months ([Week 8 tests](#week-8-tests)), and a dashboard that shows both. The demo page and an MCP server for
+Claude serve the same results outside Databricks.
 
 ### Queries
 
@@ -312,6 +319,42 @@ the timeline of the Job run and the rows of its 13 tables. `src/demo_build.py` w
 the committed dataset CSV files of the dashboard, the Job's run report in `docs/job_runs/`, numbers that this README
 states and the answer sentence and notes of `src/dashboard_build.py`; the charts are drawn with Plotly.js and the map
 with Leaflet.
+
+### Claude + MCP
+
+`src/mcp_server.py` is an MCP server that lets Claude explore the results with SQL. At start it loads 20 tables into
+a temporary DuckDB database file: the five parks of `src/ingest/parks.py` and 19 committed CSV files. These are the
+monthly visits; four Gold tables (reservations, news and GDELT coverage per month, and camping per campground and
+month); `fact_park_day` of the detail star; three dashboard datasets (orders by hour of day, the two tests per park,
+the star tables); the monthly outputs of the two forecast tests; and the results of the eight queries. A worker
+process opens the file read-only, turns off the database's file, network and extension access, and runs every query
+in a read-only transaction. A query that runs longer than 30 s, or crashes DuckDB, ends only the worker, and the next
+call starts a new one. The server needs no credentials and serves no row-level data.
+
+| Tool | What it does |
+| --- | --- |
+| `list_tables` | Every table with its row count, source file and meaning |
+| `describe_table` | The columns and types of one table, and its first rows |
+| `run_sql` | One read-only `SELECT` (or `WITH ... SELECT`); at most 200 rows, 100 columns and 200,000 characters come back, and a query is stopped after 30 s |
+
+Claude Code started in the repository root finds the server in `.mcp.json` and asks once before starting it. For
+Claude Desktop, add it to `claude_desktop_config.json`, with the path of your clone:
+
+```json
+{"mcpServers": {"nps-tourism": {"command": "uv", "args": ["run", "--script", "<repository>/src/mcp_server.py"]}}}
+```
+
+or, after `docker build -t nps-tourism-mcp .`, use `"command": "docker", "args": ["run", "-i", "--rm",
+"nps-tourism-mcp"]`. For example, "In which month did Zion have the most camping reservations on the books at day
+1?" is answered by `SELECT month_key, camping_otb FROM park_month_reservations WHERE park_code = 'ZION' AND
+otb_complete = 1 ORDER BY camping_otb DESC LIMIT 1`: 2020-08, with 4,827.
+
+`tests/check_mcp.py` checks the server through a real MCP client session: the three tools, every table's row count
+against its CSV file, four results this README states, 29 statements it must refuse, each for its reason (writes,
+also inside `WITH` and through `json_execute_serialized_sql`; file and network reads; extensions; settings; two
+statements at once; an expression too deep; a result too wide), the row and reply caps, the timeout, and that the
+server still answers after a query nested 50,000 levels deep. CI runs it on the server as a local process and, in
+the `mcp-docker` job, in its container.
 
 ## Week 8 tests
 
@@ -514,10 +557,11 @@ steps are in
 Gates inside the notebooks stop a run on bad data before anything is published, and checks outside Databricks
 recompute the results without Spark.
 - CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every push and pull request to `main`, with
-  three jobs: `offline-checks` (the URL rule self-tests, the A1 part 2 frozen values, a rerun of the A2 test from
-  the committed inputs, the Job definition, the run report on a stand-in Jobs API, the dashboard and the demo page),
-  `notebooks-01-03-local` and `notebook-07-local` (the notebooks on local PySpark). All 22 runs on GitHub, #1 to #22
-  (commit fc9ba75), passed.
+  four jobs: `offline-checks` (the URL rule self-tests, the A1 part 2 frozen values, a rerun of the A2 test from
+  the committed inputs, the Job definition, the run report on a stand-in Jobs API, the dashboard, the demo page and
+  the MCP server), `mcp-docker` (the MCP server's image, built and checked in its container),
+  `notebooks-01-03-local` and `notebook-07-local` (the notebooks on local PySpark). The badge at the top shows the
+  latest run; on 2026-12-06 all 26 finished runs, #1 to #26, had passed.
 - `tests/check_detail_star.py`, `tests/check_queries.py` and `tests/check_dashboard.py` recompute the detail star,
   the eight query results and the dashboard datasets without Spark, and compare them with what Databricks wrote.
   `tests/check_gdelt_gold.py` does the same for the GDELT exports. `tests/check_a2_rerun.py` compares a rerun of
@@ -532,7 +576,9 @@ Tourism/
 ├── README.md                    # this page
 ├── databricks.yml               # the bundle that deploys the Job
 ├── pyproject.toml, uv.lock      # the Python 3.12 environment (uv)
-├── .github/workflows/ci.yml     # CI: offline checks and local Spark runs
+├── Dockerfile, .dockerignore    # the image of the MCP server
+├── .mcp.json                    # the MCP server, for Claude Code
+├── .github/workflows/ci.yml     # CI: offline checks, the MCP server in Docker, local Spark runs
 ├── data/
 │   ├── landing/                 # raw feed files and GDELT exports, one pull_date= folder per pull
 │   └── work/                    # private local data: RIDB zips, Parquet pulls, GDELT scan database (git-ignored)
@@ -562,13 +608,14 @@ Tourism/
 │   ├── a2_forecast.py           # the A2 forecast test; news_forecast.py, the news test
 │   ├── gdelt_url_rule.py        # the URL rule; gdelt_sample.py, gdelt_label_page.py: its precision check
 │   ├── dashboard_build.py       # writes the dashboard file; dashboard_results.py, its expected results
-│   └── demo_build.py            # writes the demo page from the committed dashboard datasets and the Job run report
-└── tests/                       # recomputations without Spark, the Job and dashboard checks, the local notebook runner
+│   ├── demo_build.py            # writes the demo page from the committed dashboard datasets and the Job run report
+│   └── mcp_server.py            # the MCP server: read-only SQL for Claude; mcp_server.py.lock pins its packages
+└── tests/                       # recomputations without Spark, the Job, dashboard and MCP checks, the notebook runner
 ```
 
 ## Status
 
-The state of the project on 2026-12-03. Each part in detail, with its evidence:
+The state of the project on 2026-12-06. Each part in detail, with its evidence:
 [`docs/pipeline.md`](docs/pipeline.md#status).
 
 | Part | State |
@@ -582,6 +629,7 @@ The state of the project on 2026-12-03. Each part in detail, with its evidence:
 | Databricks Job | Ran on 2026-12-02, all 10 tasks succeeded ([run report](docs/job_runs/run_142632243777053_r0.md)) |
 | Dashboard | Datasets ran on Databricks on 2026-12-03 and equal the committed files ([results](docs/star_runs/dashboard/)) |
 | Week 8 tests | A1: 3 of 4 conditions met. A2: passed, 3 of 5 parks. News test: descriptive, 2 of 5 parks |
+| Claude + MCP | `src/mcp_server.py`: 20 tables, read-only SQL; CI runs its check as a local process and in Docker |
 | Snowflake star | History: `01`–`05` ran and passed in November; the trial expired |
 | CI | Passing ([Actions](https://github.com/vacucity/Tourism/actions/workflows/ci.yml)) |
 

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "nps-tourism": {
+      "command": "uv",
+      "args": ["run", "--script", "src/mcp_server.py"]
+    }
+  }
+}

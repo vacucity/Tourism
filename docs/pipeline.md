@@ -5,7 +5,7 @@ overview is in the [README](../README.md).
 
 ## Status
 
-The state of the project on 2026-12-03.
+The state of the project on 2026-12-06.
 
 | Part | Status | Details |
 | --- | --- | --- |
@@ -24,7 +24,8 @@ The state of the project on 2026-12-03.
 | News forecast test | Descriptive, marked below the precision bar | A pre-registered test with A2's model and the news signal swapped in, run once on Databricks on 2026-11-28. News coverage of the month before lowered held-out error in 2 of 5 parks, YOSE (MAPE 8.08 against 8.19) and ZION (12.31 against 12.40); 3 were needed. The URL rule's precision P = 0.5022 is below the 0.90 bar, so the whole result is marked below the bar. See [`news_test_result.md`](week8/news_test_result.md) |
 | Databricks Job | Built: ran on Databricks on 2026-12-02, every task succeeded | `databricks.yml` and `databricks/jobs/nps_pipeline.job.yml` define one job of 10 notebook tasks, 00 to 11 without the run-once tests 06 and 08. A failed gate fails its task, and the tasks after it do not run. Deployed from the workspace, it ran once: all 10 tasks succeeded, 932 seconds from start to end. The run report is in [`docs/job_runs/`](job_runs/). `tests/check_job_yaml.py` checks the definition offline. See [Databricks Job](#databricks-job) |
 | Dashboard | Built as code; its datasets ran on Databricks on 2026-12-03 | `src/dashboard_build.py` writes `databricks/dashboard/nps_tourism.lvdash.json`, an AI/BI dashboard of 4 pages and 34 widgets on 10 datasets: seven SQL files in `databricks/dashboard/datasets/` and the queries q02, q03 and q07. Page 1 gives the answer and the held-out results of both forecast tests. On Databricks, from commit 50c83f3, `12_dashboard_check` ran the ten datasets, and every result equals the committed files; the results are in [`docs/star_runs/dashboard/`](star_runs/dashboard/). `tests/check_dashboard.py` checks the file offline. See [Dashboard](#dashboard) |
-| CI with GitHub Actions | Passing | `.github/workflows/ci.yml`, see [CI](run_and_test.md#ci). All 22 runs on GitHub, #1 to #22 (commit fc9ba75), passed. In #22 all three jobs passed: `offline-checks`, with the two Job checks, the dashboard check and the demo page check, `notebooks-01-03-local` and `notebook-07-local` |
+| Claude + MCP | Built; its check runs in CI | `src/mcp_server.py`, an MCP server for Claude: 20 tables (the five parks of `src/ingest/parks.py` and 19 committed CSV files) in a temporary DuckDB database file that a worker process opens read-only, then no file, network or extension access and a read-only transaction for every query; a query over 30 s, or one that crashes DuckDB, ends only the worker; three read-only tools (`list_tables`, `describe_table`, `run_sql`). `.mcp.json` registers it for Claude Code; the `Dockerfile` builds its image. `tests/check_mcp.py` checks it through a real MCP client session, as a local process and in the container. See [Claude + MCP](../README.md#claude--mcp) |
+| CI with GitHub Actions | Passing | `.github/workflows/ci.yml`, see [CI](run_and_test.md#ci). Four jobs: `offline-checks`, with the two Job checks, the dashboard check, the demo page check and the MCP server check, `mcp-docker`, `notebooks-01-03-local` and `notebook-07-local`. On 2026-12-06 all 26 finished runs on GitHub, #1 to #26, had passed |
 
 ## Architecture as built
 

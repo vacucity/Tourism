@@ -176,7 +176,7 @@ https://vacucity.github.io/Tourism/.
 ## CI
 
 `.github/workflows/ci.yml` runs on GitHub Actions on every push and pull request to `main`. It uses only committed
-files: no secrets, no private data, and no network beyond installing Python, Java and packages. Three jobs run on
+files: no secrets, no private data, and no network beyond installing Python, Java and packages. Four jobs run on
 `ubuntu-latest`:
 - `offline-checks`, Python 3.12 with `uv.lock` (`uv sync --locked`):
   - compiles every `.py` file in `src`, `tests` and `databricks`;
@@ -189,7 +189,11 @@ files: no secrets, no private data, and no network beyond installing Python, Jav
   - checks the dashboard: `src/dashboard_build.py --check`, `tests/check_dashboard.py structure` and
     `tests/check_dashboard.py compare --selftest`;
   - checks, with `src/demo_build.py --check`, that `docs/index.html` is what `src/demo_build.py` writes and that
-    `docs/.nojekyll` exists.
+    `docs/.nojekyll` exists;
+  - checks the MCP server: `uv lock --script src/mcp_server.py --check` (its lock file is current), then
+    `tests/check_mcp.py`, a real MCP client session with the server as a local process.
+- `mcp-docker`: builds the `Dockerfile` (the MCP server, its pinned packages and the CSV files it loads) and runs
+  `tests/check_mcp.py --docker-image` on the server in the container.
 - `notebooks-01-03-local`, Java 21 with PySpark 4.3.0: runs `01_bronze`, `02_silver` and `03_gold` on local Spark,
   on `data/landing`, with `tests/run_notebook_local.py`. A gate of 02 or 03 that fails stops the run and fails the
   job.
@@ -200,5 +204,5 @@ CI compiles `10_detail_star.py`, `11_queries.py`, `tests/check_detail_star.py` a
 runs none of them: they need the private reservation pull.
 
 To see the results, open the repository on GitHub and click the **Actions** tab, then the **CI** workflow. Each run
-lists the three jobs, with the log of every step. A pull request shows the same jobs under its checks.
+lists the four jobs, with the log of every step. A pull request shows the same jobs under its checks.
 
