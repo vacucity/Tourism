@@ -635,10 +635,12 @@ The state of the project on 2026-12-06. Each part in detail, with its evidence:
 
 ## Team
 
-- Chujie Wang
-- Fan Du
-- You Fu
-- Tianyang Zhang
+| Member | Part | Slides of the final presentation |
+| --- | --- | --- |
+| Chujie Wang | The problem, the answer, the six data sources and what the data showed first | 1–5 |
+| Fan Du | The GDELT scan, the landing Volume, reservations in MySQL (3NF) and the watermarked extract | 6–9 |
+| You Fu | The Databricks Job with Bronze, Silver and Gold and its gates, the grain of the two stars, queries Q03–Q05 | 10–13 |
+| Tianyang Zhang | Query Q07, the held-out forecast tests, the news result, the dashboard, demo page and MCP server, and the recommendation | 14–19 |
 
 ## Acknowledgments
 
