@@ -633,6 +633,13 @@ The state of the project on 2026-12-06. Each part in detail, with its evidence:
 | Snowflake star | History: `01`–`05` ran and passed in November; the trial expired |
 | CI | Passing ([Actions](https://github.com/vacucity/Tourism/actions/workflows/ci.yml)) |
 
+## Team
+
+- Chujie Wang
+- Fan Du
+- You Fu
+- Tianyang Zhang
+
 ## Acknowledgments
 
 Data sources: news data from the GDELT Project (https://www.gdeltproject.org/). Reservation data from the Recreation Information Database (RIDB), Recreation.gov. Search interest from Google Trends (https://www.google.com/trends). Visits from the National Park Service, weather from NOAA NCEI and federal holidays from the U.S.
